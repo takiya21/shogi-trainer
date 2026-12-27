@@ -1,6 +1,6 @@
 """解析結果(out/game-*.json)から、サイトが読む site/problems.json を作る。
 
-公開される前提なので、問題に必要な項目だけを写す(棋譜全体・日付・ファイル名は入れない)。
+公開される前提なので、問題に必要な項目だけを写す(棋譜は出題局面から数手だけ。全体・日付・ファイル名は入れない)。
 使い方: python -m shogi_trainer.site_data
 """
 import json
@@ -45,6 +45,8 @@ def convert(p, r):
         pl = p["played"]
         out["played"] = {"move": pl["move"], "score": pl["score"], "winrate": pl["winrate"], "depth": pl.get("depth"),
                          "pv": [pl["move"], *pl["refutation"]][:PV_MAX], "pv_ja": [pl["move_ja"], *pl["refutation_ja"]][:PV_MAX]}
+        game = r["game"]["moves"][p["ply"] - 1:][:PV_MAX]     # 実際の対局の続き
+        out["game"] = {"moves": game, "ja": ja(p["sfen"], game)}
         out["info"] = {**info, "ms": an["verify_ms"], "played_ms": pl.get("ms"), "multipv": an["multipv"],
                        "nodes": p["candidates"][0].get("nodes"), "settled_depth": p.get("settled_depth")}
         return out

@@ -12,7 +12,7 @@ const DAY = 86400000;
 test("公開中の全問題: 正解の手順も実戦の手順も合法手だけでできている", () => {
   assert.ok(problems.length);
   for (const p of problems) {
-    const lines = p.type === "mate" ? [p.answer, ...(p.played ? [p.played.pv] : [])] : [...p.candidates.map((c) => c.pv), p.played.pv];
+    const lines = p.type === "mate" ? [p.answer, ...(p.played ? [p.played.pv] : [])] : [...p.candidates.map((c) => c.pv), p.played.pv, ...(p.game ? [p.game.moves] : [])];
     for (const line of lines) {
       let pos = parseSfen(p.sfen);
       for (const m of line.slice(0, 30)) {
@@ -20,7 +20,7 @@ test("公開中の全問題: 正解の手順も実戦の手順も合法手だけ
         assert.ok(legalMoves(pos).includes(m), `${p.id} ${m}`);
         pos = applyMove(pos, m);
       }
-      if (p.type === "mate" && p.answer.length === 1) assert.ok(isCheckmate(pos));
+      if (line === p.answer && line.length === 1) assert.ok(isCheckmate(pos));
     }
   }
 });

@@ -53,9 +53,11 @@ python3 -m http.server 18473 --bind 127.0.0.1 -d site              # http://loca
 | やねうら王 V8.30 | https://github.com/yaneurao/YaneuraOu/releases/tag/v8.30git | GPL-3.0 |
 | 水匠5 | https://github.com/yaneurao/YaneuraOu/releases/tag/suisho5 | 配布ページに記載なし。再配布しない |
 | cshogi 1.3.4 | PyPI | GPL-3.0 |
+| 佑字 肅(駒と見出しの書体。使う文字だけを `site/font/` に収録) | https://github.com/Kinutafontfactory/Yuji | SIL OFL 1.1 |
 
 ## 解説に出る情報
 
+- 次の一手は、答えたあと盤のすぐ下で、最善手・別の候補・自分の手の読み筋と、実際の棋譜の続きを並べられる(どれも最大11手)
 - 評価値と勝率は、問題を解く側から見た値。次の一手は候補を比べた30秒の解析、詰みは全局面を調べたときの短い解析の値
 - 読みの深さは結果の `version` 2 から記録する。`batch` は古い結果を見つけると、問題の局面だけを調べ直して補う(値が変わって基準を外れた問題は消える)
 - `batch` は1局終わるごとに `site/problems.json` を更新する

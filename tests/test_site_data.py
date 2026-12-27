@@ -25,7 +25,15 @@ def test_build_merges_and_drops_undetermined():
     assert n["played"]["pv"] == ["4b5b", "x"]
     assert n["info"]["model"] == "M" and n["info"]["ms"] == 30000
     assert n["candidates"][0]["depth"] is None          # 深さを記録する前の結果も読める
-    assert "moves" not in str(d)
+    assert "evals" not in str(d) and "my_side" not in str(d)
+
+
+def test_next_move_carries_only_a_few_moves_of_the_real_game():
+    r = result([{**NEXT, "ply": 2, "sfen": "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2"}])
+    r["game"]["moves"] = ["7g7f"] + ["8b7b", "2h3h", "7b8b", "3h2h"] * 5
+    g = site_data.build([r])["problems"][0]["game"]
+    assert g["moves"][:2] == ["8b7b", "2h3h"]            # 出題局面で実際に指した手から始まる
+    assert len(g["moves"]) == len(g["ja"]) == site_data.PV_MAX
 
 
 def test_mate_values_are_seen_from_the_solver():

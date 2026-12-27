@@ -20,7 +20,7 @@ const TABS = {
 
 let problems = [], tab = "all", problem = null, shown = [];
 let pos, side, picked, last, step, free, phase; // phase: ask(解答中) / wait(玉方の応手) / done(解説)
-let line, at, verdict, saved = true;
+let line, at, verdict, saved = true, justNow = false;  // justNow: 今答えたばかり(駒を裏返す)
 
 const title = (p) => p.type === "next_move" ? `次の一手（${p.ply}手目）`
   : p.class === "tsume" ? `詰将棋 ${p.mate_ply}手詰` : `実戦の詰み ${p.mate_ply}手（${p.ply}手目）`;
@@ -112,8 +112,10 @@ function finish(j) {
   saved = store.record(problem.id, j.ok);
   phase = "done";
   line = null;
-  render();
-  if (window.matchMedia("(max-width: 800px)").matches) $("result").scrollIntoView({ block: "nearest" });
+  justNow = true;
+  // 次の一手は、最善手を指した局面から続きを並べられるようにしておく
+  if (problem.type === "next_move") show(lines()[0], 1);
+  else render();
 }
 
 // --- 解説 ---
@@ -126,8 +128,10 @@ function lines() {
   const list = problem.candidates.map((c, i) => ({
     name: `${i ? "別の候補" : "正解"} ${c.pv_ja[0]}`, note: evalText(c), moves: c.pv, ja: c.pv_ja, move: c.move }));
   const g = problem.played, same = list.find((l) => l.move === g.move);
-  if (same) same.name = `実戦 ${g.pv_ja[0]}`;
-  else list.push({ name: `実戦 ${g.pv_ja[0]}`, note: evalText(g), moves: g.pv, ja: g.pv_ja });
+  if (same) same.name += "（あなたの手）";
+  else list.push({ name: `あなたの手 ${g.pv_ja[0]}`, note: evalText(g), moves: g.pv, ja: g.pv_ja });
+  const real = problem.game;
+  if (real?.moves.length) list.push({ name: "実際の棋譜", note: "対局の続き", moves: real.moves, ja: real.ja });
   return list;
 }
 
@@ -156,6 +160,7 @@ function comparison() {
   return [table, el("p", { textContent: note })];
 }
 
+let infoOpen = false;
 function analysisInfo() {
   const i = problem.info, mate = problem.type === "mate", sec = (ms) => `${ms / 1000}秒`;
   const nodes = (n) => n >= 1e8 ? `${(n / 1e8).toFixed(1)}億` : `${Math.round(n / 1e4).toLocaleString("ja-JP")}万`;
@@ -165,7 +170,7 @@ function analysisInfo() {
     ["読んだ局面の数", i.nodes && nodes(i.nodes)],
     ["最善手が決まった深さ", i.settled_depth && `${i.settled_depth}手`],
     ["詰みの確認", mate && "専用の詰み探索で最短手順と別解を確認"]];
-  return el("section", { className: "info" }, el("h3", { textContent: "解析の情報" }),
+  return el("details", { className: "info", open: infoOpen, ontoggle: (e) => { infoOpen = e.target.open; } }, el("summary", { textContent: "解析の情報" }),
     el("dl", {}, ...rows.filter((r) => r[1]).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })])),
     el("p", { textContent: "評価値は解く側から見た値で、プラスなら有利です。勝率は評価値から計算した目安です。" }));
 }
@@ -186,9 +191,9 @@ function piece(p) {
 }
 
 function hand(owner, place) {
-  const row = el("div", { className: `hand ${place}` }, el("span", { className: "who", textContent: owner === side ? "あなたの持駒" : "相手の持駒" }));
+  const row = el("div", { className: `hand ${place}` }, el("span", { className: "who", textContent: owner === side ? "あなた" : "相手" }));
   const kinds = HAND_ORDER.filter((k) => pos.hands[owner][k]);
-  if (!kinds.length) row.append("なし");
+  if (!kinds.length) row.append("持駒なし");
   for (const k of kinds) {
     const n = pos.hands[owner][k];
     const b = el("button", { className: picked === k ? "pick" : "", disabled: phase !== "ask" || owner !== side, onclick: () => pick(k) },
@@ -222,11 +227,19 @@ function renderTable() {
     el("div", { className: "mid" }, board, labels("ranks", ranks)), hand(side, "bottom"));
 }
 
+const verdictText = () => verdict.ok ? "正解" : verdict.gaveUp ? "答え" : "不正解";
+
 function renderPrompt() {
   const who = side === SENTE ? "先手" : "後手";
+  if (problem && phase === "done") {
+    const mood = verdict.ok ? "good" : "bad", face = (textContent) => el("i", { className: "koma", textContent });
+    const flip = el("span", { className: `flip ${mood}${justNow ? " now" : ""}` }, el("span", {}, face("歩"), face("と")));
+    flip.setAttribute("aria-hidden", "true");
+    justNow = false;
+    return $("prompt").replaceChildren(flip, el("strong", { className: mood, textContent: verdictText() }), title(problem));
+  }
   $("prompt").textContent = !problem ? (tab === "review" ? "今日復習する問題はありません。" : "問題がありません。")
     : phase === "wait" ? "相手が応じます…"
-    : phase === "done" ? title(problem)
     : problem.type === "next_move" ? `${who}番です。最善の一手を指してください。`
     : step ? (free ? "用意した手順とは別の進行です。詰むまで続けてください。" : "続けて詰ませてください。") : `${who}番です。${problem.mate_ply}手で詰ませてください。`;
 }
@@ -234,7 +247,7 @@ function renderPrompt() {
 function renderResult() {
   const box = $("result");
   if (!problem || phase !== "done") return box.replaceChildren();
-  const kids = [el("h2", { className: verdict.ok ? "good" : "bad", textContent: verdict.ok ? "正解" : verdict.gaveUp ? "答え" : "不正解" })];
+  const kids = [];
   let text = "";
   if (problem.type === "mate") {
     if (verdict.other) text = "用意した手順とは違いますが、詰みました。";
@@ -246,28 +259,35 @@ function renderResult() {
   if (!verdict.ok) text += "復習に入れました。";
   if (!saved) text += "このブラウザでは記録を保存できません。";
   if (text) kids.push(el("p", { textContent: text }));
-  kids.push(...comparison());
+  kids.push(...comparison(), analysisInfo());
+  box.replaceChildren(...kids);
+}
 
+// 盤のすぐ下で、手順を選んで1手ずつ並べる
+function renderLines() {
+  const box = $("lines");
+  if (!problem || phase !== "done") return box.replaceChildren();
+  const kids = [];
   const group = el("div", { className: "lines" });
   for (const l of lines()) {
     const b = el("button", { onclick: () => show(l, 1) }, el("span", { textContent: l.name }), el("small", { textContent: l.note || "" }));
     b.setAttribute("aria-pressed", line?.name === l.name);
     group.append(b);
   }
-  kids.push(group);
   if (line) {
+    kids.push(el("div", { className: "row step" },
+      el("button", { textContent: "問題の局面", disabled: at === 0, onclick: () => show(line, 0) }),
+      el("button", { textContent: "1手戻る", disabled: at === 0, onclick: () => show(line, at - 1) }),
+      el("button", { className: "primary", textContent: "1手進む", disabled: at === line.ja.length, onclick: () => show(line, at + 1) })));
     const moves = el("div", { className: "moves" });
     line.ja.forEach((m, i) => {
       const b = el("button", { textContent: m, onclick: () => show(line, i + 1) });
       if (at === i + 1) b.setAttribute("aria-current", "step");
       moves.append(b);
     });
-    kids.push(moves, el("div", { className: "row" },
-      el("button", { textContent: "問題の局面", disabled: at === 0, onclick: () => show(line, 0) }),
-      el("button", { textContent: "1手戻る", disabled: at === 0, onclick: () => show(line, at - 1) }),
-      el("button", { textContent: "1手進む", disabled: at === line.ja.length, onclick: () => show(line, at + 1) })));
-  } else kids.push(el("p", { textContent: "手順を選ぶと、盤面で読み筋を並べられます。" }));
-  kids.push(analysisInfo());
+    kids.push(moves);
+  } else kids.push(el("p", { textContent: "手順を選ぶと、盤面で並べられます。" }));
+  kids.push(group);
   box.replaceChildren(...kids);
 }
 
@@ -302,12 +322,17 @@ function render() {
     return b;
   }));
   $("list").replaceChildren(...shown.map((p) => {
-    const b = el("button", { onclick: () => start(p) }, el("span", { textContent: title(p) }), el("span", { textContent: status(p) }));
+    const b = el("button", { onclick: () => start(p) }, 
+      el("span", { className: `koma${store.get(p.id)?.box !== undefined && !isDue(store.get(p.id), Date.now()) ? " solved" : ""}`, textContent: p.type === "mate" ? "詰" : "次" }),
+      el("span", { textContent: p.type === "mate" ? `${p.mate_ply}手詰め` : `${p.ply}手目` }),
+      el("small", { className: isDue(store.get(p.id), Date.now()) ? "due" : "", textContent: status(p) }));
+    b.setAttribute("aria-label", `${title(p)} ${status(p)}`);
     b.setAttribute("aria-current", p === problem);
     return el("li", {}, b);
   }));
   renderPrompt();
   renderTable();
+  renderLines();
   renderResult();
   renderActions();
   if (focus) [...$(area).querySelectorAll("button")].find((b) => key(b) === focus)?.focus({ preventScroll: true });
