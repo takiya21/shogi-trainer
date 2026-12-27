@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# 元の棋譜・解析の中間結果・個人設定はGitに入れない
+kifu/
+cache/
+out/
+config.local.toml
+*.kif
+*.kifu
+*.csa
+*.ki2
+!tests/fixtures/*
+# エンジン・評価関数
+engines/
+*.nnue
+*.onnx
+nn.bin
+*.exe

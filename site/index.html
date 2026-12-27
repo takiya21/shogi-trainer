@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>実戦から次の一手</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 26 8 30 30H2L6 8z' fill='%23e3bd7c' stroke='%23704a1c'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>実戦から次の一手</h1>
+  <nav id="tabs" aria-label="問題の種類"></nav>
+</header>
+<main>
+  <section id="play" aria-label="問題">
+    <p id="prompt" aria-live="polite"></p>
+    <div id="table"></div>
+    <div id="promote" role="group" aria-label="成るか選ぶ" hidden></div>
+  </section>
+  <aside>
+    <div id="result" aria-live="polite"></div>
+    <div id="actions"></div>
+    <ol id="list" aria-label="問題一覧"></ol>
+  </aside>
+</main>
+<noscript>このサイトにはJavaScriptが必要です。</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+# 実戦から次の一手
+
+自分の将棋の棋譜をUSIエンジンで解析し、「次の一手」と「詰み」の問題を作って、ブラウザで解けるサイトにする。
+
+## 使い方
+
+`config.local.toml` を作り、棋譜の中での自分の名前を書く(Gitには入らない)。
+
+```toml
+[player]
+names = ["自分の対局者名"]
+```
+
+```bash
+.venv/bin/python -m shogi_trainer kifu/対局.kif
+```
+
+- 出力は `out/`。名前で判定できないときは `--side sente` か `--side gote` を付ける
+- 基準、思考時間、エンジンは `config.toml` で変える
+- 環境の作り直し: `python3 -m venv .venv && .venv/bin/pip install cshogi==1.3.4 pytest`
+- テスト: `.venv/bin/python -m pytest -q`
+
+## 問題を増やしてサイトで解く
+
+```bash
+.venv/bin/python -m shogi_trainer.batch /mnt/c/Data/shogi/kifu --scan-ms 2000   # 未解析の棋譜をまとめて解析し、site/problems.json も更新
+python3 -m http.server 18473 --bind 127.0.0.1 -d site              # http://localhost:18473/
+```
+
+- 1局ごとに保存するので、途中で止めても同じコマンドで続きから再開できる。1局だけなら `python -m shogi_trainer 棋譜` の後に `python -m shogi_trainer.site_data`
+- `main` に push すると、テストの後に `site/` だけが GitHub Pages に公開される
+- `判定不能` の詰みは出題しない。棋譜全体、日付、名前はサイトに載せない
+- 解答の記録はブラウザの中(localStorage)だけに残る。間違えるとすぐ復習に入り、正解すると1日・3日・7日後に再出題
+- サイトのテスト: `npm test`
+
+## 決めごと
+
+- `game.evals`、`played`、`candidates` の評価値はすべて**自分から見た値**。`evals[i]` は i 手指した後の局面
+- 悪手は評価値の差ではなく、勝率に直した差で判定する。大差の局面と詰みは別扱い
+- 詰みの分類
+  - `tsume`: 余詰なし・駒余りなし。最終手余詰と成・不成の違いは `minor_duals` に記録するだけ
+  - `real_mate`: 詰むが、余詰か駒余りがある
+  - `undetermined`: 手数・探索量の上限を超えた、または合駒が無駄合か判定できない
+- 不要な盤上の駒(詰みに無関係な駒)があるかは判定しない
+- 対局者名と元のファイル名は出力しない
+
+## エンジン
+
+`C:\Data\shogi\engines\` に置き、WSLから起動する(このフォルダには入れない)。
+
+| 名前 | 入手元 | ライセンス |
+|---|---|---|
+| やねうら王 V8.30 | https://github.com/yaneurao/YaneuraOu/releases/tag/v8.30git | GPL-3.0 |
+| 水匠5 | https://github.com/yaneurao/YaneuraOu/releases/tag/suisho5 | 配布ページに記載なし。再配布しない |
+| cshogi 1.3.4 | PyPI | GPL-3.0 |
+
+## 解説に出る情報
+
+- 評価値と勝率は、問題を解く側から見た値。次の一手は候補を比べた30秒の解析、詰みは全局面を調べたときの短い解析の値
+- 読みの深さは結果の `version` 2 から記録する。`batch` は古い結果を見つけると、問題の局面だけを調べ直して補う(値が変わって基準を外れた問題は消える)
+- `batch` は1局終わるごとに `site/problems.json` を更新する

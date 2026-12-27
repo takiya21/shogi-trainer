@@ -1,0 +1,43 @@
+# 個人の設定(対局者名など)は config.local.toml に同じ形式で書くと上書きされる
+
+[player]
+names = []            # 棋譜の中での自分の対局者名(完全一致)
+
+[engine]
+use = "suisho5"       # 下の [engines.*] から選ぶ
+
+[engines.suisho5]
+path = "/mnt/c/Data/shogi/engines/yaneuraou-suisho5/YaneuraOu_NNUE_halfKP256-V830Git_AVX2.exe"
+model = "水匠5（NNUE halfKP256）"   # サイトに表示する評価関数の名前
+winrate_scale = 600   # 評価値→勝率: 1/(1+exp(-cp/scale))
+[engines.suisho5.options]
+Threads = 6
+USI_Hash = 1024
+FV_SCALE = 24
+BookFile = "no_book"
+PvInterval = 0
+
+# GPU版を後で足すときの例(未導入・未検証)
+# [engines.fukauraou]
+# path = "/mnt/c/Data/shogi/engines/fukauraou/YaneuraOu-Deep-TensorRT.exe"
+# winrate_scale = 756
+# [engines.fukauraou.options]
+# UCT_Threads = 2
+
+[analysis]
+scan_ms = 5000        # 第1段階: 全局面
+verify_ms = 30000     # 第2段階: 候補局面
+multipv = 3
+max_verify = 20       # 第2段階に回す最大局面数(勝率低下の大きい順)
+
+[next_move]
+min_winrate_drop = 0.15   # 自分の手で勝率がこれ以上下がった
+decided_cp = 2000         # 指す前の評価値の絶対値がこれ以上なら「大差」として除外
+min_gap = 0.10            # 最善手と次善手の勝率差
+min_best_winrate = 0.25   # 最善でも負けに近い局面は問題にしない
+
+[tsume]
+max_ply = 11
+dfpn_nodes = 100000       # 1回の詰み探索の上限
+time_limit_s = 20         # 1局面の判定時間の上限
+include_opponent = true   # 相手側に生じた詰みも問題にする

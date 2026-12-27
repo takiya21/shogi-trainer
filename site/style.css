@@ -1,0 +1,84 @@
+:root {
+  --bg: #f4f5f2; --fg: #20241f; --sub: #5d655b; --line: #cdd2c9; --card: #fff;
+  --accent: #1f5f4a; --on-accent: #fff; --bad: #a3341f;
+  --wood: #e8c78c; --grid: #6d4f25; --piece: #f7e3b8; --ink: #22180b; --pick: #f3a83b; --dot: #14513d; --last: #d9a95c;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #171a17; --fg: #e7eae4; --sub: #a3ab9f; --line: #3a403a; --card: #20241f;
+    --accent: #7cc4a8; --on-accent: #10201a; --bad: #f0917c; --wood: #c9a566; --piece: #efd7a4; --last: #b5853c; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.7 system-ui, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; }
+[hidden] { display: none !important; }
+header, main { max-width: 1040px; margin: auto; padding: 12px 16px; }
+header { display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: center; border-bottom: 1px solid var(--line); }
+h1 { font-size: 1.15rem; margin: 0; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; }
+button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card);
+  border-radius: 6px; padding: 6px 14px; min-height: 40px; }
+button:disabled { cursor: default; opacity: .45; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+nav button { border-color: transparent; background: none; padding: 4px 10px; }
+nav button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+main { display: grid; grid-template-columns: minmax(0, 540px) minmax(0, 1fr); gap: 20px 32px; }
+#prompt { margin: 0 0 10px; font-weight: 600; min-height: 1.7em; }
+#play { position: relative; }
+#table { --cell: calc((min(100vw - 32px, 540px) - 22px) / 9); user-select: none; touch-action: manipulation; }
+.hand { display: flex; align-items: center; gap: 2px; min-height: calc(var(--cell) + 6px); padding: 3px 6px; }
+.hand.top { justify-content: flex-start; }
+.hand.bottom { justify-content: flex-end; }
+.hand .who { color: var(--sub); font-size: .8rem; margin: 0 6px; }
+.hand button { width: var(--cell); height: var(--cell); }
+.hand .n { font-size: .85rem; margin: 0 6px 0 -2px; font-variant-numeric: tabular-nums; }
+.files, .ranks { color: var(--sub); font-size: .75rem; line-height: 1; }
+.files { display: grid; grid-template-columns: repeat(9, var(--cell)); text-align: center; padding: 3px 0; }
+.mid { display: flex; }
+.ranks { display: grid; grid-template-rows: repeat(9, var(--cell)); align-items: center; width: 20px; text-align: center; }
+#board { display: grid; grid-template-columns: repeat(9, var(--cell)); grid-auto-rows: var(--cell);
+  background: var(--wood); border: 1px solid var(--grid); }
+.sq, .hand button { padding: 0; min-height: 0; border: 0; border-radius: 0; background: none; position: relative; }
+.sq { box-shadow: 0 0 0 .5px var(--grid); }
+.sq:disabled, .hand button:disabled { opacity: 1; }
+.sq.last { background: var(--last); }
+.sq.pick, .hand button.pick { background: var(--pick); }
+.sq.to::after { content: ""; position: absolute; inset: 0; margin: auto; width: 30%; height: 30%;
+  border-radius: 50%; background: var(--dot); opacity: .8; }
+.sq.to.full::after { inset: 2px; width: auto; height: auto; background: none; border: 3px solid var(--dot); border-radius: 4px; }
+.piece { position: absolute; inset: 5% 7%; display: grid; place-items: center; background: var(--piece); color: var(--ink);
+  clip-path: polygon(50% 0, 86% 17%, 100% 100%, 0 100%, 14% 17%);
+  font: 600 calc(var(--cell) * .58)/1 "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif; padding-top: 10%; }
+.piece.prom { color: #b3200f; }
+.piece.enemy { transform: rotate(180deg); }
+#promote { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 8px; padding: 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px #0005; }
+
+#result h2 { font-size: 1.25rem; margin: 0 0 4px; }
+#result .good { color: var(--accent); } #result .bad { color: var(--bad); }
+#result p { margin: 0 0 10px; }
+#result table { width: 100%; border-collapse: collapse; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+#result caption { text-align: left; font-weight: 600; }
+#result :is(th, td) { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+#result th { font-weight: 400; color: var(--sub); font-size: .9rem; }
+#result thead th { color: var(--fg); font-weight: 600; }
+.info { border-top: 1px solid var(--line); padding-top: 10px; margin-bottom: 8px; font-size: .88rem; }
+.info h3 { font-size: .95rem; margin: 0 0 4px; }
+.info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 16px; margin: 0 0 8px; }
+.info dt, .info p { color: var(--sub); }
+.info dd { margin: 0; overflow-wrap: anywhere; }
+.lines { display: grid; gap: 6px; margin: 0 0 10px; }
+.lines button { text-align: left; display: flex; flex-wrap: wrap; gap: 0 12px; justify-content: space-between; }
+.lines button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.lines small { color: var(--sub); font-variant-numeric: tabular-nums; }
+.moves { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 8px; }
+.moves button { padding: 2px 7px; min-height: 32px; border-color: transparent; background: none; }
+.moves button[aria-current=step] { background: var(--accent); color: var(--on-accent); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+#list { list-style: none; padding: 12px 0 0; margin: 0; border-top: 1px solid var(--line); }
+#list button { width: 100%; display: flex; justify-content: space-between; gap: 12px; border-color: transparent; background: none; text-align: left; }
+#list button[aria-current=true] { background: var(--card); border-color: var(--line); }
+#list span:last-child { color: var(--sub); font-size: .85rem; white-space: nowrap; }
+@media (max-width: 800px) { main { grid-template-columns: minmax(0, 1fr); } }
