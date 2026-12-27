@@ -19,7 +19,7 @@ const TABS = {
 };
 
 let problems = [], tab = "all", problem = null, shown = [];
-let pos, side, picked, last, step, phase; // phase: ask(解答中) / wait(玉方の応手) / done(解説)
+let pos, side, picked, last, step, free, phase; // phase: ask(解答中) / wait(玉方の応手) / done(解説)
 let line, at, verdict, saved = true;
 
 const title = (p) => p.type === "next_move" ? `次の一手（${p.ply}手目）`
@@ -31,6 +31,7 @@ function start(p) {
   side = pos.turn;
   picked = last = line = verdict = null;
   step = 0;
+  free = false;   // 用意した手順から外れたか
   phase = "ask";
   render();
 }
@@ -88,15 +89,19 @@ async function answer(move) {
     play(move);
     return finish(j);
   }
-  const j = judgeMate(problem, pos, step, move);
+  const before = pos, began = performance.now();
   play(move);
-  if (j.done) return finish(j);
   phase = "wait";
+  const mine = pos;     // 待っている間に別の問題へ移ったら、続きをしない
   render();
-  const current = problem;
-  await wait(500);
-  if (problem !== current || phase !== "wait") return;
-  play(problem.answer[step + 1]);
+  await wait(30);     // 指した手を先に見せてから読む
+  if (pos !== mine) return;
+  const j = judgeMate(problem, before, step, move, free);
+  if (j.done) return finish(j);
+  await wait(500 - (performance.now() - began));
+  if (pos !== mine) return;
+  play(j.reply);
+  free = j.free;
   step += 2;
   phase = "ask";
   render();
@@ -220,10 +225,10 @@ function renderTable() {
 function renderPrompt() {
   const who = side === SENTE ? "先手" : "後手";
   $("prompt").textContent = !problem ? (tab === "review" ? "今日復習する問題はありません。" : "問題がありません。")
-    : phase === "wait" ? "正解。相手が応じます…"
+    : phase === "wait" ? "相手が応じます…"
     : phase === "done" ? title(problem)
     : problem.type === "next_move" ? `${who}番です。最善の一手を指してください。`
-    : step ? "続けて詰ませてください。" : `${who}番です。${problem.mate_ply}手で詰ませてください。`;
+    : step ? (free ? "用意した手順とは別の進行です。詰むまで続けてください。" : "続けて詰ませてください。") : `${who}番です。${problem.mate_ply}手で詰ませてください。`;
 }
 
 function renderResult() {
@@ -232,7 +237,7 @@ function renderResult() {
   const kids = [el("h2", { className: verdict.ok ? "good" : "bad", textContent: verdict.ok ? "正解" : verdict.gaveUp ? "答え" : "不正解" })];
   let text = "";
   if (problem.type === "mate") {
-    if (verdict.other) text = "用意した手順とは違いますが、この手でも詰みます。";
+    if (verdict.other) text = "用意した手順とは違いますが、詰みました。";
     else if (!verdict.ok && !verdict.gaveUp) text = "その手では詰みません。";
     if (problem.class === "real_mate") text += `実戦の局面なので、${problem.reasons.join("と")}があります。`;
   } else if (!verdict.ok && !verdict.gaveUp) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { judgeMate, judgeNextMove } from "../../site/judge.js";
+import { isMated } from "../../site/mate.js";
 import { isDue, open, update } from "../../site/review.js";
 import { applyMove, isCheckmate, legalMoves, parseSfen } from "../../site/shogi.js";
 
@@ -31,14 +32,36 @@ test("次の一手の正誤", () => {
   assert.equal(judgeNextMove(p, "1d1e").candidate.move, "1d1e");
 });
 
-test("3手詰: 途中・別解・最終手の別の詰まし方・間違い", () => {
-  const p = { answer: ["S*2b", "1a1b", "N*2d"], other_solutions: [{ ply: 1, move: "N*2c" }], minor_duals: [] };
+test("3手詰: 途中・最終手の別の詰まし方・間違い", () => {
+  const p = { answer: ["S*2b", "1a1b", "N*2d"], other_solutions: [], minor_duals: [] };
   const pos = parseSfen("4r1B1k/9/4r2b1/9/9/9/9/9/9 b SN4g3s3n4l18p 1");
-  assert.deepEqual(judgeMate(p, pos, 0, "S*2b"), { ok: true, done: false });
-  assert.deepEqual(judgeMate(p, pos, 0, "N*2c"), { ok: true, done: true, other: true });
+  assert.deepEqual(judgeMate(p, pos, 0, "S*2b"), { ok: true, done: false, reply: "1a1b", free: false });
   assert.equal(judgeMate(p, pos, 0, "S*1b").ok, false);
   const last = applyMove(applyMove(pos, "S*2b"), "1a1b");
-  assert.deepEqual(judgeMate(p, last, 2, "N*2d"), { ok: true, done: true });
+  assert.deepEqual(judgeMate(p, last, 2, "N*2d"), { ok: true, done: true, other: false });
+});
+
+test("公開中の全問題: 別の詰まし方は、実際に詰むまで正解で終わらない", () => {
+  let lines = 0;
+  for (const p of problems.filter((x) => x.type === "mate")) {
+    for (const s of [...p.other_solutions, ...p.minor_duals]) {
+      let pos = parseSfen(p.sfen);
+      for (const m of p.answer.slice(0, s.ply - 1)) pos = applyMove(pos, m);
+      const j = judgeMate(p, pos, s.ply - 1, s.move), next = applyMove(pos, s.move);
+      assert.equal(j.ok, true, `${p.id} ${s.move}`);
+      assert.equal(j.done, isMated(next), `${p.id} ${s.move}`);
+      if (!j.done) { lines++; assert.ok(legalMoves(next).includes(j.reply)); }
+    }
+  }
+  assert.ok(lines);
+});
+
+test("別の手順に入った後: 王手でない手と、詰みを逃す手は不正解", () => {
+  // 頭金の形。▲５三歩がなければ△同玉と取れるので詰まない
+  const mate = parseSfen("4k4/9/4P4/9/9/9/9/9/9 b 2G 1"), escape = parseSfen("4k4/9/9/9/9/9/9/9/9 b 2G 1"), p = {};
+  assert.deepEqual(judgeMate(p, mate, 2, "G*5b", true), { ok: true, done: true, other: true });
+  assert.equal(judgeMate(p, mate, 2, "G*9i", true).ok, false);
+  assert.equal(judgeMate(p, escape, 2, "G*5b", true).ok, false);
 });
 
 test("復習: 間違えると即日、正解で1→3→7日、その後は卒業", () => {
