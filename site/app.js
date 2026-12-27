@@ -1,5 +1,6 @@
 import { GOTE, HAND_ORDER, KANJI, SENTE, applyMove, legalMoves, parseSfen, sq, sqName } from "./shogi.js";
 import { judgeMate, judgeNextMove } from "./judge.js";
+import { pickRandom } from "./order.js";
 import { isDue, open } from "./review.js";
 
 const $ = (id) => document.getElementById(id);
@@ -20,6 +21,8 @@ const TABS = {
 
 let problems = [], tab = "all", problem = null, shown = [];
 let pos, side, picked, last, step, free, phase; // phase: ask(解答中) / wait(玉方の応手) / done(解説)
+const RANDOM_KEY = "shogi-trainer-random", seen = new Set();   // seen: ランダム出題で、もう出した問題
+let random = (() => { try { return localStorage.getItem(RANDOM_KEY) === "1"; } catch { return false; } })();
 let line, at, verdict, saved = true, justNow = false;  // justNow: 今答えたばかり(駒を裏返す)
 
 const title = (p) => p.type === "next_move" ? `次の一手（${p.ply}手目）`
@@ -27,6 +30,7 @@ const title = (p) => p.type === "next_move" ? `次の一手（${p.ply}手目）`
 
 function start(p) {
   problem = p;
+  seen.add(p.id);
   pos = parseSfen(p.sfen);
   side = pos.turn;
   picked = last = line = verdict = null;
@@ -39,8 +43,20 @@ function start(p) {
 function setTab(name) {
   tab = name;
   shown = problems.filter(TABS[tab][1]);
-  if (shown.length) start(shown[0]);
+  seen.clear();
+  if (shown.length) start(random ? pickRandom(shown, null, seen) : shown[0]);
   else { problem = null; render(); }
+}
+
+const nextProblem = () => random ? pickRandom(shown, problem, seen) : shown[shown.indexOf(problem) + 1];
+
+function toggleRandom() {
+  random = !random;
+  try { localStorage.setItem(RANDOM_KEY, random ? "1" : "0"); } catch { /* 保存できなくても、今回は使える */ }
+  // 解いている途中なら、すぐランダムな問題に切り替える。解説中は「次の問題」から
+  const p = random && phase === "ask" ? nextProblem() : null;
+  if (p) start(p);
+  else render();
 }
 
 // --- 解答 ---
@@ -295,11 +311,13 @@ function renderActions() {
   const box = $("actions");
   box.className = "row";
   if (!problem) return box.replaceChildren();
-  if (phase !== "done") return box.replaceChildren(el("button", { textContent: "答えを見る", disabled: phase !== "ask", onclick: () => finish({ ok: false, gaveUp: true }) }));
-  const next = shown[shown.indexOf(problem) + 1];
+  const mix = el("button", { className: "toggle", textContent: "ランダム出題", disabled: phase === "wait", onclick: toggleRandom });
+  mix.setAttribute("aria-pressed", random);
+  if (phase !== "done") return box.replaceChildren(el("button", { textContent: "答えを見る", disabled: phase !== "ask", onclick: () => finish({ ok: false, gaveUp: true }) }), mix);
+  const hasNext = random ? shown.length > 1 : shown.indexOf(problem) < shown.length - 1;
   box.replaceChildren(
-    ...(next ? [el("button", { className: "primary", textContent: "次の問題", onclick: () => start(next) })] : []),
-    el("button", { textContent: "もう一度解く", onclick: () => start(problem) }));
+    ...(hasNext ? [el("button", { className: "primary", textContent: "次の問題", onclick: () => { start(nextProblem()); $("prompt").scrollIntoView({ block: "nearest" }); } })] : []),
+    el("button", { textContent: "もう一度解く", onclick: () => start(problem) }), mix);
 }
 
 function status(p) {

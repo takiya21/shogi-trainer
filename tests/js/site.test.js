@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { judgeMate, judgeNextMove } from "../../site/judge.js";
 import { isMated } from "../../site/mate.js";
+import { pickRandom } from "../../site/order.js";
 import { isDue, open, update } from "../../site/review.js";
 import { applyMove, isCheckmate, legalMoves, parseSfen } from "../../site/shogi.js";
 
@@ -85,4 +86,16 @@ test("記録が壊れていても、保存できなくても動く", () => {
   const s = open({ getItem: () => "{こわれた", setItem() { throw new Error(); } });
   assert.equal(s.record("a", false, 1), false);
   assert.ok(isDue(s.get("a"), 1));
+});
+
+test("ランダム出題: ひと回りするまで同じ問題を出さず、続けて同じ問題も出さない", () => {
+  const list = [..."abcdef"].map((id) => ({ id })), seen = new Set();
+  let p = null;
+  const next = () => { const q = pickRandom(list, p, seen); assert.notEqual(q, p); seen.add(q.id); return (p = q); };
+  for (let lap = 0; lap < 50; lap++) {
+    if (lap) seen.clear();
+    assert.equal(new Set(list.map(() => next().id)).size, list.length);
+  }
+  assert.ok(next());                                     // 全部出したら、また始める
+  assert.equal(pickRandom([list[0]], list[0], new Set()), null);
 });
