@@ -496,6 +496,165 @@
    }
   },
   {
+   "id": "next-b9311cdb15dd",
+   "type": "next_move",
+   "ply": 22,
+   "sfen": "ln1g1gsnl/1ks2r3/1ppppp1pp/p5p2/9/P1P3PP1/1P1PP3P/1BKSG2S1/LNG4NL w Brp 22",
+   "turn": "gote",
+   "answer": "R*3h",
+   "candidates": [
+    {
+     "move": "R*3h",
+     "score": {
+      "kind": "cp",
+      "value": 1221
+     },
+     "winrate": 0.8844,
+     "depth": 29,
+     "pv": [
+      "R*3h",
+      "B*3g",
+      "3h5h+",
+      "8h1a+",
+      "3a3b",
+      "1a5e",
+      "5h4i",
+      "7f7e",
+      "5c5d",
+      "5e5d",
+      "G*4g"
+     ],
+     "pv_ja": [
+      "△３八飛",
+      "▲３七角",
+      "△５八飛成",
+      "▲１一角成",
+      "△３二銀",
+      "▲５五馬",
+      "△４九龍",
+      "▲７五歩",
+      "△５四歩",
+      "▲同　馬",
+      "△４七金"
+     ]
+    },
+    {
+     "move": "3a3b",
+     "score": {
+      "kind": "cp",
+      "value": 580
+     },
+     "winrate": 0.7245,
+     "depth": 29,
+     "pv": [
+      "3a3b",
+      "5h4h",
+      "3b3c",
+      "2h3i",
+      "4b5b",
+      "3i3h",
+      "5b5a",
+      "2i3g",
+      "4a3b",
+      "4h4i",
+      "3c4d"
+     ],
+     "pv_ja": [
+      "△３二銀",
+      "▲４八金",
+      "△３三銀",
+      "▲３九銀",
+      "△５二飛",
+      "▲３八銀",
+      "△５一飛",
+      "▲３七桂",
+      "△３二金",
+      "▲４九金",
+      "△４四銀"
+     ]
+    },
+    {
+     "move": "3a2b",
+     "score": {
+      "kind": "cp",
+      "value": 574
+     },
+     "winrate": 0.7225,
+     "depth": 29,
+     "pv": [
+      "3a2b",
+      "5h4h",
+      "2b3c",
+      "2h3i",
+      "4b5b",
+      "3i3h",
+      "5b5a",
+      "2i3g",
+      "4a3b",
+      "4h4i",
+      "3c4d"
+     ],
+     "pv_ja": [
+      "△２二銀",
+      "▲４八金",
+      "△３三銀",
+      "▲３九銀",
+      "△５二飛",
+      "▲３八銀",
+      "△５一飛",
+      "▲３七桂",
+      "△３二金",
+      "▲４九金",
+      "△４四銀"
+     ]
+    }
+   ],
+   "played": {
+    "move": "3a2b",
+    "score": {
+     "kind": "cp",
+     "value": 574
+    },
+    "winrate": 0.7225,
+    "depth": 29,
+    "pv": [
+     "3a2b",
+     "5h4h",
+     "2b3c",
+     "2h3i",
+     "4b5b",
+     "3i3h",
+     "5b5a",
+     "2i3g",
+     "4a3b",
+     "4h4i",
+     "3c4d"
+    ],
+    "pv_ja": [
+     "△２二銀",
+     "▲４八金",
+     "△３三銀",
+     "▲３九銀",
+     "△５二飛",
+     "▲３八銀",
+     "△５一飛",
+     "▲３七桂",
+     "△３二金",
+     "▲４九金",
+     "△４四銀"
+    ]
+   },
+   "info": {
+    "engine": "YaneuraOu NNUE V8.30Git 64AVX2 TOURNAMENT",
+    "model": "水匠5（NNUE halfKP256）",
+    "ms": 30000,
+    "played_ms": 30000,
+    "multipv": 3,
+    "nodes": 266614884,
+    "settled_depth": 2
+   }
+  },
+  {
    "id": "next-4af29ac161f3",
    "type": "next_move",
    "ply": 44,
@@ -2035,6 +2194,267 @@
     "model": "水匠5（NNUE halfKP256）",
     "ms": 2000,
     "nodes": 4422
+   }
+  },
+  {
+   "id": "next-8200d3d3170a",
+   "type": "next_move",
+   "ply": 56,
+   "sfen": "l5snl/4Gk3/p3pp1pp/3P1rp2/Bp2s1s2/6R2/PP+n2PPPP/6K2/+b4GSNL w GNPgl3p 56",
+   "turn": "gote",
+   "answer": "4b5b",
+   "candidates": [
+    {
+     "move": "4b5b",
+     "score": {
+      "kind": "cp",
+      "value": 863
+     },
+     "winrate": 0.8082,
+     "depth": 26,
+     "pv": [
+      "4b5b",
+      "N*5f",
+      "4d4e",
+      "3f3e",
+      "4e3e",
+      "S*3f",
+      "3e1e",
+      "1g1f",
+      "1e1d",
+      "3f2e",
+      "5e5f"
+     ],
+     "pv_ja": [
+      "△５二玉",
+      "▲５六桂",
+      "△４五飛",
+      "▲３五飛",
+      "△同　飛",
+      "▲３六銀",
+      "△１五飛",
+      "▲１六歩",
+      "△１四飛",
+      "▲２五銀",
+      "△５六銀"
+     ]
+    },
+    {
+     "move": "4b3c",
+     "score": {
+      "kind": "cp",
+      "value": -1633
+     },
+     "winrate": 0.0617,
+     "depth": 26,
+     "pv": [
+      "4b3c",
+      "9e5a+",
+      "3c2b",
+      "3f3e",
+      "3d3e",
+      "S*4b",
+      "G*3b",
+      "4b3a",
+      "3b3a",
+      "S*4b",
+      "3a4b"
+     ],
+     "pv_ja": [
+      "△３三玉",
+      "▲５一角成",
+      "△２二玉",
+      "▲３五飛",
+      "△同　歩",
+      "▲４二銀",
+      "△３二金",
+      "▲３一銀不成",
+      "△同　金",
+      "▲４二銀",
+      "△同　金"
+     ]
+    },
+    {
+     "move": "4b3b",
+     "score": {
+      "kind": "cp",
+      "value": -1700
+     },
+     "winrate": 0.0555,
+     "depth": 26,
+     "pv": [
+      "4b3b",
+      "9e5a+",
+      "3e3f",
+      "3g3f",
+      "3b2b",
+      "S*4b",
+      "G*3b",
+      "4b3a",
+      "3b3a",
+      "S*4b",
+      "3a3b"
+     ],
+     "pv_ja": [
+      "△３二玉",
+      "▲５一角成",
+      "△３六銀",
+      "▲同　歩",
+      "△２二玉",
+      "▲４二銀",
+      "△３二金",
+      "▲３一銀不成",
+      "△同　金",
+      "▲４二銀",
+      "△３二金"
+     ]
+    }
+   ],
+   "played": {
+    "move": "4b3b",
+    "score": {
+     "kind": "cp",
+     "value": -1700
+    },
+    "winrate": 0.0555,
+    "depth": 26,
+    "pv": [
+     "4b3b",
+     "9e5a+",
+     "3e3f",
+     "3g3f",
+     "3b2b",
+     "S*4b",
+     "G*3b",
+     "4b3a",
+     "3b3a",
+     "S*4b",
+     "3a3b"
+    ],
+    "pv_ja": [
+     "△３二玉",
+     "▲５一角成",
+     "△３六銀",
+     "▲同　歩",
+     "△２二玉",
+     "▲４二銀",
+     "△３二金",
+     "▲３一銀不成",
+     "△同　金",
+     "▲４二銀",
+     "△３二金"
+    ]
+   },
+   "info": {
+    "engine": "YaneuraOu NNUE V8.30Git 64AVX2 TOURNAMENT",
+    "model": "水匠5（NNUE halfKP256）",
+    "ms": 30000,
+    "played_ms": 30000,
+    "multipv": 3,
+    "nodes": 298007386,
+    "settled_depth": 1
+   }
+  },
+  {
+   "id": "mate-63261b8a6234",
+   "type": "mate",
+   "ply": 65,
+   "sfen": "l4+Bsnl/4G2k1/p3pp1p1/3P1r2p/1p2s1pN1/6P2/PP+n2P1PP/6K2/+b4GSNL b GSPrgl3p 65",
+   "turn": "sente",
+   "class": "real_mate",
+   "mate_ply": 9,
+   "reasons": [
+    "余詰",
+    "駒余り"
+   ],
+   "attacker_is_me": false,
+   "answer": [
+    "4a3a",
+    "2b3a",
+    "S*4b",
+    "3a3b",
+    "4b4a",
+    "3b2b",
+    "S*3a",
+    "2b1b",
+    "G*2b"
+   ],
+   "answer_ja": [
+    "▲３一馬",
+    "△同　玉",
+    "▲４二銀",
+    "△３二玉",
+    "▲４一銀不成",
+    "△２二玉",
+    "▲３一銀",
+    "△１二玉",
+    "▲２二金"
+   ],
+   "other_solutions": [
+    {
+     "ply": 5,
+     "move": "S*3c"
+    },
+    {
+     "ply": 5,
+     "move": "S*4a"
+    },
+    {
+     "ply": 5,
+     "move": "G*3c"
+    }
+   ],
+   "minor_duals": [],
+   "pieces_left": 1,
+   "before": {
+    "score": {
+     "kind": "mate",
+     "ply": 9,
+     "winning": true
+    },
+    "winrate": 1.0,
+    "depth": 28
+   },
+   "played": {
+    "move": "S*4b",
+    "score": {
+     "kind": "cp",
+     "value": 2874
+    },
+    "winrate": 0.9918,
+    "depth": 19,
+    "pv": [
+     "S*4b",
+     "3a4b",
+     "5b4b",
+     "4d4g+",
+     "3h4g",
+     "5e4f",
+     "4g3h",
+     "S*4g",
+     "3h2h",
+     "G*3g",
+     "2i3g"
+    ],
+    "pv_ja": [
+     "▲４二銀",
+     "△同　銀",
+     "▲同　金",
+     "△４七飛成",
+     "▲同　玉",
+     "△４六銀",
+     "▲３八玉",
+     "△４七銀打",
+     "▲２八玉",
+     "△３七金",
+     "▲同　桂"
+    ]
+   },
+   "info": {
+    "engine": "YaneuraOu NNUE V8.30Git 64AVX2 TOURNAMENT",
+    "model": "水匠5（NNUE halfKP256）",
+    "ms": 2000,
+    "nodes": 275844
    }
   },
   {
