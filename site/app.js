@@ -170,7 +170,7 @@ function ranking() {
   const note = g.move === best.move ? "実戦でも最善手を指しています。"
     : (wins(best) && !wins(g) ? "実戦では詰みを逃しました。" : "")
     + (drop > 0 ? `実戦の手は、最善手より勝率が約${drop}ポイント低い手です。` : "実戦の手でも、勝率はほとんど変わりません。");
-  return [table, el("p", { textContent: `${note}最善手との勝率の差が${MAX_DROP * 100}ポイント未満の手を正解にしています。` })];
+  return [table, el("p", { textContent: `${note}上位${problem.candidates.length}手のうち、最善手との勝率の差が${MAX_DROP * 100}ポイント未満の手を正解にしています。` })];
 }
 
 // 詰みの問題での、詰みの初手と実戦の手の比較。評価値はどれも、問題を解く側から見た値
