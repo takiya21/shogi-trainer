@@ -41,6 +41,13 @@
   <aside>
     <div class="status"><p id="status" role="status"></p><button id="toggle" type="button">止める</button></div>
     <details id="more"><summary>読み筋を見る</summary><div id="lines"></div></details>
+    <section id="make" aria-label="問題を作る" hidden>
+      <button id="make-start" type="button">この棋譜から問題を作る</button>
+      <div id="make-side" hidden><p>自分はどちらでしたか</p><div class="row"><button id="make-b" type="button">▲先手</button><button id="make-w" type="button">△後手</button></div></div>
+      <ul id="jobs"></ul>
+      <p id="make-note" role="status"></p>
+      <button id="publish" type="button" class="primary" hidden></button>
+    </section>
     <button id="back" type="button" hidden>本譜に戻る</button>
     <p id="note"></p>
     <a id="link">実戦から次の一手</a>

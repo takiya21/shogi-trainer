@@ -104,10 +104,10 @@ def next_moves(game, evals, engine, cfg, scale, log=lambda s: None, done=None):
                       "not_verified": max(0, len(mine) - an["max_verify"]), "rejected": rejected}
 
 
-def tsumes(game, evals, engine, cfg, log=lambda s: None):
+def tsumes(game, evals, engine, cfg, log=lambda s: None, solver=None):
     """詰みのある局面を探す。同じ側の連続した詰みは、最初の(最も長い)局面だけを使う。"""
     t = cfg["tsume"]
-    solver = Solver(t["max_ply"], t["dfpn_nodes"], t["time_limit_s"])
+    solver = solver or Solver(t["max_ply"], t["dfpn_nodes"], t["time_limit_s"])
     problems, prev = [], {0: False, 1: False}
     for i, b in enumerate(kifu.boards(game)):
         side = b.turn
@@ -135,7 +135,7 @@ def tsumes(game, evals, engine, cfg, log=lambda s: None):
     return problems
 
 
-def run(game, engine, cfg, engine_name, scale, log=lambda s: None, model=None):
+def run(game, engine, cfg, engine_name, scale, log=lambda s: None, model=None, solver=None):
     t0 = time.monotonic()
     log("第1段階: 全局面を解析")
     evals = scan(game, engine, cfg["analysis"]["scan_ms"], log)
@@ -144,7 +144,7 @@ def run(game, engine, cfg, engine_name, scale, log=lambda s: None, model=None):
     nexts, stats = next_moves(game, evals, engine, cfg, scale, log)
     t2 = time.monotonic()
     log("詰みを確認")
-    mates = tsumes(game, evals, engine, cfg, log)
+    mates = tsumes(game, evals, engine, cfg, log, solver)
     t3 = time.monotonic()
     return {
         "version": VERSION, "engine": engine_name, "model": model,

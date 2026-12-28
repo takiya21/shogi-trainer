@@ -18,6 +18,7 @@ import cshogi
 from cshogi import Board
 
 from . import batch, config, kifu
+from .make import Maker
 from .pipeline import ja
 from .score import Score
 from .usi import Engine, parse_info
@@ -25,6 +26,7 @@ from .usi import Engine, parse_info
 PV_MAX = 15
 MULTIPV = 3
 SCAN_MS = 500             # グラフを作るときの1局面の時間
+MAKE_SCAN_MS = 2000       # 問題を作るときに全局面を調べる、1局面の時間
 SEND_EVERY = 0.25         # 画面へ送る間隔(秒)
 MOVE_RE = re.compile(r"(?:[1-9][a-i][1-9][a-i]\+?|[PLNSGBR]\*[1-9][a-i])")
 SFEN_RE = re.compile(r"[1-9+PLNSGBRKplnsgbrk/]{17,120} [bw] (?:-|[0-9PLNSGBRplnsgbr]{1,40})(?: \d{1,4})?")
@@ -65,8 +67,9 @@ def saved_evals(game, out, scale):
     f = out / batch.out_name(game)
     if not f.exists():
         return None
-    evals = json.loads(f.read_text("utf-8"))["game"]["evals"]     # 保存してあるのは自分から見た値
-    return [point(Score.from_json(e).for_side(game.my_side, cshogi.BLACK), scale) for e in evals]
+    g = json.loads(f.read_text("utf-8"))["game"]      # 保存してあるのは自分から見た値
+    mine = cshogi.BLACK if g["my_side"] == "sente" else cshogi.WHITE
+    return [point(Score.from_json(e).for_side(mine, cshogi.BLACK), scale) for e in g["evals"]]
 
 
 def report(best, board, scale):
@@ -112,6 +115,9 @@ class Analyzer:
             if self.want and self.want[3] is q:
                 self.want = None
                 self.cond.notify_all()
+
+    def busy(self):
+        return self.want is not None
 
     def close(self):
         with self.cond:
@@ -201,8 +207,8 @@ class Analyzer:
                 best[got[0]], fresh = got[1], True
 
 
-def parse_text(text):
-    """貼り付けた棋譜を読む。形式は中身から見分ける。"""
+def parse_text(text, names=(), evals=lambda g: None):
+    """貼り付けた棋譜を読む。形式は中身から見分ける。side は、対局者名から自分の側がわかったときだけ入る。"""
     if re.search(r"^[+-]\d{4}[A-Z]{2}", text, re.M):
         ext = ".csa"
     elif re.search(r"^\s*\d+\s+(?:[１-９1-9]|同)", text, re.M):
@@ -211,8 +217,15 @@ def parse_text(text):
         ext = ".ki2"
     else:
         raise ValueError("棋譜を読めません。KIF・KI2・CSA形式の文章を貼り付けてください。")
-    sfen, moves, _, _ = kifu.parse(text, ext)
-    return {"sfen": sfen, "moves": moves, "side": None}
+    sfen, moves, players, winner = kifu.parse(text, ext)
+    mark = lambda s: None if s is None else "b" if s == cshogi.BLACK else "w"
+    try:
+        side = kifu.side_of(players, names)
+    except ValueError:
+        side = None
+    date = re.search(r"(?:開始日時：|\$START_TIME:)(\d{4}/\d\d?/\d\d?(?:[ 　]+\d\d?:\d\d)?)", text)
+    return {"sfen": sfen, "moves": moves, "side": mark(side), "winner": mark(winner), "date": date[1] if date else "",
+            "evals": evals(kifu.Game(sfen, moves, cshogi.BLACK, winner))}
 
 
 class Games:
@@ -236,7 +249,8 @@ class Games:
                         "date": f"{d[1]}/{d[2]}/{d[3]}" + (f" {d[4]}:{d[5]}" if d[4] else "") if d else "日時なし", "plies": len(g.moves),
                         "side": "b" if g.my_side == cshogi.BLACK else "w",
                         "result": None if g.winner is None else "win" if g.winner == g.my_side else "loss",
-                        "sfen": g.start_sfen, "moves": g.moves, "game": g}
+                        "sfen": g.start_sfen, "moves": g.moves, "game": g,
+                        "winner": None if g.winner is None else "b" if g.winner == cshogi.BLACK else "w"}
                 except ValueError:
                     self.cache[key] = None
             if self.cache[key]:
@@ -248,7 +262,7 @@ class Games:
         return g and {**{k: v for k, v in g.items() if k != "game"}, "evals": self.evals(g["game"])}
 
     def list(self):
-        rows = [{k: v for k, v in g.items() if k not in ("sfen", "moves", "game")} for g in self.load().values()]
+        rows = [{k: v for k, v in g.items() if k not in ("sfen", "moves", "game", "winner")} for g in self.load().values()]
         return sorted(rows, key=lambda r: r["date"], reverse=True)
 
 
@@ -265,7 +279,11 @@ def allowed_host(host):
     return name in ("localhost", "127.0.0.1") or name.endswith(".ts.net")
 
 
-def make_handler(analyzer, games, model):
+def same_origin(origin, host):
+    return origin is None or urlsplit(origin).netloc.lower() == (host or "").lower()
+
+
+def make_handler(analyzer, games, model, maker=None):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         timeout = 60
@@ -308,6 +326,8 @@ def make_handler(analyzer, games, model):
             if url.path == "/api/game":
                 g = games.get(arg("id"))
                 return self.reply(200, g) if g else self.reply(404, {"error": "棋譜がありません"})
+            if url.path == "/api/make" and maker:
+                return self.reply(200, maker.status())
             if url.path == "/api/analyze":
                 return self.stream(arg("sfen"), arg("moves").split())
             if url.path == "/api/scan":
@@ -316,13 +336,33 @@ def make_handler(analyzer, games, model):
 
         def do_POST(self):
             size = int(self.headers.get("Content-Length") or 0)
-            if self.refuse(True) or self.path != "/api/parse" or not 0 < size <= 200_000:
+            if (self.refuse(True) or not same_origin(self.headers.get("Origin"), self.headers.get("Host"))
+                    or self.path not in ("/api/parse", "/api/make", "/api/publish") or not 0 < size <= 200_000
+                    or (self.path != "/api/parse" and not maker)):
                 self.close_connection = True
                 return self.reply(403, {"error": "受け付けられません"})
+            text = self.rfile.read(size).decode("utf-8", "replace")
             try:
-                self.reply(200, parse_text(self.rfile.read(size).decode("utf-8", "replace")))
+                if self.path == "/api/parse":
+                    self.reply(200, parse_text(text, games.names, games.evals))
+                elif self.path == "/api/make":
+                    self.reply(200, self.make(json.loads(text)))
+                else:
+                    self.reply(200, {"count": maker.publish()})
             except Exception as e:
-                self.reply(400, {"error": str(e) if isinstance(e, ValueError) else "棋譜を読めません"})
+                if not isinstance(e, ValueError):
+                    print(f"{self.path}: {e!r}", flush=True)
+                self.reply(400, {"error": str(e) if isinstance(e, ValueError) and not isinstance(e, json.JSONDecodeError)
+                                 else "棋譜を読めません" if self.path == "/api/parse" else "うまくいきませんでした"})
+
+        def make(self, d):
+            side = {"b": cshogi.BLACK, "w": cshogi.WHITE}
+            moves = [str(m) for m in d.get("moves") or []]
+            sfen, _ = read_position(str(d.get("sfen") or ""), moves)
+            if sfen.split()[:3] != cshogi.STARTING_SFEN.split()[:3]:
+                raise ValueError("問題を作れるのは、平手の最初から指した棋譜だけです")
+            maker.add(moves, side.get(d.get("side")), side.get(d.get("winner")), str(d.get("date") or ""))
+            return maker.status()
 
         def stream(self, sfen, moves, scan_from=None):
             try:
@@ -361,12 +401,17 @@ def main():
     cfg = config.load()
     _, ec = config.engine_config(cfg)
     analyzer = Analyzer(lambda: Engine(ec["path"], ec.get("options")), ec["winrate_scale"])
-    handler = make_handler(analyzer, Games(a.kifu, cfg["player"]["names"], lambda g: saved_evals(g, config.ROOT / "out", ec["winrate_scale"])), ec.get("model"))
+    cfg["analysis"]["scan_ms"] = MAKE_SCAN_MS
+    maker = Maker(a.kifu, config.ROOT / "out", cfg, lambda: Engine(ec["path"], ec.get("options")), ec["winrate_scale"],
+                  ec.get("model"), analyzer.busy)
+    games = Games(a.kifu, cfg["player"]["names"], lambda g: saved_evals(g, config.ROOT / "out", ec["winrate_scale"]))
+    handler = make_handler(analyzer, games, ec.get("model"), maker)
     try:
         server = ThreadingHTTPServer(("127.0.0.1", a.port), handler)
     except OSError:
         raise SystemExit(f"もう動いています: http://localhost:{a.port}/") from None
     server.daemon_threads = True
+    maker.resume()
     print(f"研究サイト: http://localhost:{a.port}/  (止めるときは Ctrl+C)", flush=True)
     try:
         server.serve_forever()
@@ -374,6 +419,7 @@ def main():
         pass
     finally:
         analyzer.close()
+        maker.close()
 
 
 if __name__ == "__main__":

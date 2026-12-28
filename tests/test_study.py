@@ -81,7 +81,7 @@ def test_saved_evals_are_seen_from_sente(tmp_path, side, want):
     g = kifu.Game(START, ["7g7f"], side, None)
     assert study.saved_evals(g, tmp_path, 600) is None
     evals = [{"kind": "cp", "value": v, "winrate": .5} for v in (50, -300)]      # 自分から見た値
-    batch.save(tmp_path / batch.out_name(g), {"game": {"evals": evals}})
+    batch.save(tmp_path / batch.out_name(g), {"game": {"my_side": "sente" if side == cshogi.BLACK else "gote", "evals": evals}})
     assert [e["score"]["value"] for e in study.saved_evals(g, tmp_path, 600)] == want
 
 

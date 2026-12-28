@@ -9,6 +9,7 @@ const KEY = "shogi-study";
 let line = open(START, []), side = SENTE, picked = null, running = true;
 let stream = null, info = null, message = "", model = "";
 let pos = position(line);
+let record = null;   // 開いた棋譜の、自分の側・勝敗・日時。問題を作るときに使う
 let evals = [], scanning = false, plyAt = null;   // evals: 本譜の各局面の評価値(先手から見た値) / plyAt: グラフの横位置→手数
 
 // --- 解析。画面を見ている間だけつなぐ。つなぎを切ると、PCのエンジンも止まる ---
@@ -48,7 +49,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const onMain = () => line.moves === line.main || line.at <= branchedAt(line);
-function save() { try { localStorage.setItem(KEY, JSON.stringify({ line, side, evals })); } catch { /* 覚えられなくても使える */ } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ line, side, evals, record })); } catch { /* 覚えられなくても使える */ } }
 
 // --- 局面を動かす ---
 function move(next, restart = false) {
@@ -68,6 +69,9 @@ function schedule() { disconnect(); info = null; message = ""; renderInfo(); cle
 function load(g, at) {
   side = g.side === "w" ? GOTE : SENTE;
   scanning = false;
+  record = g.moves.length ? { side: g.linked ? null : g.side, winner: g.winner, date: g.date, made: !!g.evals } : null;
+  $("make-side").hidden = true;
+  $("make-note").textContent = "";
   evals = g.evals || Array(g.moves.length + 1).fill(null);
   move(open(g.sfen, g.moves, at ?? 0), true);
 }
@@ -141,6 +145,7 @@ function render() {
   Object.assign($("seek"), { max: line.moves.length, value: line.at, disabled: !line.moves.length });
   const b = branchedAt(line);
   $("back").hidden = b === null || !line.main.length;
+  renderMake();
   $("back").textContent = `本譜に戻る（${b}手目）`;
   renderInfo();
 }
@@ -230,16 +235,64 @@ $("read").onclick = attempt(async () => {
 });
 $("close").onclick = () => $("dialog").close();
 
+// --- 開いた棋譜から問題を作る。解析はPCで続くので、画面を閉じてもよい ---
+let jobs = { jobs: [], busy: false, unpublished: 0 }, publishing = false, polling = 0;
+function renderMake() {
+  const usable = line.main.length >= 10 && line.sfen.split(" ").slice(0, 3).join(" ") === START.split(" ").slice(0, 3).join(" ");
+  $("make-start").hidden = !usable || !!record?.made || !$("make-side").hidden;
+  $("jobs").replaceChildren(...jobs.jobs.map((j) => el("li", { textContent: j.label }, el("small", { textContent: j.message }))));
+  $("publish").hidden = !jobs.unpublished;
+  $("publish").disabled = publishing || jobs.busy;
+  $("publish").textContent = publishing ? "送っています…" : `公開サイトに載せる（${jobs.unpublished}問）`;
+  $("make").hidden = $("make-start").hidden && $("make-side").hidden && !jobs.jobs.length && !jobs.unpublished && !$("make-note").textContent;
+}
+async function poll() {
+  clearTimeout(polling);
+  if (document.hidden) return;
+  try { jobs = await api("make"); } catch { /* つながらないことは、盤の解析の側で知らせる */ }
+  renderMake();
+  if (jobs.busy) polling = setTimeout(poll, 3000);
+}
+document.addEventListener("visibilitychange", poll);
+const say = (text) => { $("make-note").textContent = text; renderMake(); };
+async function make(mine) {
+  $("make-side").hidden = true;
+  say("");
+  try {
+    jobs = await api("make", { method: "POST", body: JSON.stringify({ sfen: line.sfen, moves: line.main, side: mine, winner: record?.winner, date: record?.date }) });
+    record = { ...record, side: mine, made: true };
+    save();
+    if (running || scanning) { running = scanning = false; disconnect(); message = ""; renderInfo(); }     // 盤の解析が動いていると、問題作りが進まない
+    say("PCで作り始めました。画面を閉じても続きます。盤で解析している間は、止まって待ちます。");
+  } catch (e) { say(e instanceof TypeError ? "PCにつながりません。" : e.message); }
+  poll();
+}
+$("make-start").onclick = () => {
+  if (record?.side) return make(record.side);
+  $("make-side").hidden = false;
+  renderMake();
+  $("make-b").focus();
+};
+$("make-b").onclick = () => make("b");
+$("make-w").onclick = () => make("w");
+$("publish").onclick = async () => {
+  publishing = true;
+  say("");
+  try { const { count } = await api("publish", { method: "POST", body: "{}" }); publishing = false; say(`${count}問を送りました。1〜2分で「実戦から次の一手」に出ます。`); }
+  catch (e) { publishing = false; say(e instanceof TypeError ? "PCにつながりません。" : e.message); }
+  poll();
+};
+
 // --- 始まり。リンクで渡された局面、なければ前回の続き ---
 const q = new URLSearchParams(location.search);
 try {
   if (q.get("sfen")) {
-    const g = { sfen: q.get("sfen"), moves: (q.get("moves") || "").split(" ").filter(Boolean), side: parseSfen(q.get("sfen")).turn === SENTE ? "b" : "w" };
+    const g = { linked: true, sfen: q.get("sfen"), moves: (q.get("moves") || "").split(" ").filter(Boolean), side: parseSfen(q.get("sfen")).turn === SENTE ? "b" : "w" };
     history.replaceState(null, "", location.pathname);
     load(g);
   } else {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s) { side = s.side; line = s.line; evals = s.evals || Array(line.main.length + 1).fill(null); if (JSON.stringify(line.moves) === JSON.stringify(line.main)) line.moves = line.main; }
+    if (s) { side = s.side; line = s.line; evals = s.evals || Array(line.main.length + 1).fill(null); record = s.record || null; if (JSON.stringify(line.moves) === JSON.stringify(line.main)) line.moves = line.main; }
     move(line, true);
   }
 } catch (e) {
@@ -247,4 +300,5 @@ try {
   load({ sfen: START, moves: [], side: "b" });
 }
 $("link").href = `https://takiya21.github.io/shogi-trainer/#study=${encodeURIComponent(location.origin)}`;
+poll();
 api("games").then((g) => { model = g.model || ""; renderInfo(); }, () => {});
