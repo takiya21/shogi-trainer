@@ -44,7 +44,11 @@ main { padding-top: 8px; }
 .line .pv { display: flex; overflow-x: auto; scrollbar-width: none; gap: 2px; overscroll-behavior-x: contain; }
 .line .pv button { flex: none; border-color: transparent; background: none; padding: 4px 8px; white-space: nowrap; }
 .line .pv button:first-child { background: var(--mat); border-color: var(--line); font-weight: 600; }
-#lines { min-height: 168px; }
+#cands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+#cands button { padding: 5px 2px; min-height: 56px; line-height: 1.35; display: grid; justify-items: center; align-content: center; white-space: nowrap; }
+#cands b { font-size: 1.05rem; }
+#cands span { font-size: .82rem; font-variant-numeric: tabular-nums; }
+#more summary { cursor: pointer; padding: 8px 0; font-size: .92rem; }
 #back { margin-top: 8px; }
 #note { color: var(--sub); font-size: .85rem; }
 

@@ -169,6 +169,13 @@ function renderInfo() {
   $("toggle").textContent = running ? "止める" : "解析する";
   $("toggle").disabled = scanning;
   $("note").textContent = `評価値と勝率は、手前の${who}から見た値です。${model ? `評価関数は${model}。` : ""}`;
+  const at = [...$("cands").children].indexOf(document.activeElement);
+  $("cands").replaceChildren(...[0, 1, 2].map((i) => {
+    const l = info?.lines[i], v = l && view(l, side);
+    return l ? el("button", { onclick: () => move(play(line, l.pv.slice(0, 1))) }, el("b", { textContent: l.pv_ja[0] }),
+      el("span", { textContent: `${v.text}　${Math.round(v.winrate * 100)}%` })) : el("button", { textContent: "—", disabled: true });
+  }));
+  if (at >= 0) $("cands").children[at].focus({ preventScroll: true });
   const box = $("lines"), scrolls = [...box.querySelectorAll(".pv")].map((x) => x.scrollLeft);
   const focus = box.contains(document.activeElement) ? [...box.querySelectorAll("button")].indexOf(document.activeElement) : -1;
   box.replaceChildren(...(info?.lines || []).map((l) => {
