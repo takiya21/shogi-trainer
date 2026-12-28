@@ -20,7 +20,7 @@ def mate_context(p, r):
     g, i = r["game"], p["ply"] - 1
 
     def view(e):
-        s = Score(e["kind"], e["value"]) if e["kind"] == "cp" else Score("mate", e["ply"], e["winning"])
+        s = Score.from_json(e)
         s = s if p["attacker_is_me"] else s.flipped()
         w = e["winrate"] if p["attacker_is_me"] else round(1 - e["winrate"], 4)
         return {"score": s.to_json(), "winrate": w, "depth": e.get("depth")}

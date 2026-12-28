@@ -1,14 +1,10 @@
 import { bestReply, isMated } from "./mate.js";
 import { applyMove, inCheck } from "./shogi.js";
 
-/** 次の一手の正誤。 */
+/** 次の一手の正誤。解析の上位の候補(3手まで)は、どれも正解。rank は何番目の候補か(候補外は 0)。 */
 export function judgeNextMove(problem, move) {
-  if (move === problem.answer) return { ok: true };
-  return {
-    ok: false,
-    sameAsGame: move === problem.played.move,
-    candidate: problem.candidates.find((c) => c.move === move) || null,
-  };
+  const rank = problem.candidates.findIndex((c) => c.move === move) + 1;
+  return { ok: rank > 0, rank, sameAsGame: move === problem.played.move };
 }
 
 /** 詰みの正誤。実際に詰ますまで正解にしない。

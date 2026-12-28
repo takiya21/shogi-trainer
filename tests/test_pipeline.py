@@ -52,12 +52,23 @@ def test_names_never_appear_in_output():
     assert "ひみつ" not in json.dumps(r, ensure_ascii=False)
 
 
-def test_recheck_fills_depth_and_keeps_the_problem():
-    old = pipeline.run(game(cshogi.WHITE), FakeEngine(), CFG, "fake", 600)
-    want = json.loads(json.dumps(old["problems"]))
-    old["version"] = 1
-    for c in [*old["problems"][0]["candidates"], old["problems"][0]["played"]]:
-        del c["depth"]
-    r = pipeline.recheck(old, FakeEngine(), CFG, 600)
-    assert r["problems"] == want and r["version"] == pipeline.VERSION
-    assert want[0]["candidates"][0]["depth"] == want[0]["played"]["depth"] == 10
+def test_reselect_adds_problems_without_reanalyzing_known_ones():
+    new = pipeline.run(game(cshogi.WHITE), FakeEngine(), CFG, "fake", 600)
+    want = json.loads(json.dumps(new["problems"]))
+    old = json.loads(json.dumps(new))
+    old.update(version=2, problems=[])
+    old["stats"]["rejected"] = [{"ply": 2, "reason": "次善手との差が小さい"}]
+    e = FakeEngine()
+    r = pipeline.reselect(old, e, CFG, 600)
+    assert r["problems"] == want and r["version"] == pipeline.VERSION and r["stats"]["rejected"] == []
+    assert e.calls[0] == (1, 3)              # 外していた局面だけを調べる
+    e = FakeEngine()
+    assert pipeline.reselect(r, e, CFG, 600)["problems"] == want and e.calls == []
+
+
+def test_reselect_keeps_lost_positions_out():
+    r = pipeline.run(game(cshogi.WHITE), FakeEngine(), CFG, "fake", 600)
+    r.update(problems=[])
+    r["stats"]["rejected"] = [{"ply": 2, "reason": pipeline.next_move.LOST}]
+    e = FakeEngine()
+    assert pipeline.reselect(r, e, CFG, 600)["problems"] == [] and e.calls == []

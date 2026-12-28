@@ -129,8 +129,8 @@ function finish(j) {
   phase = "done";
   line = null;
   justNow = true;
-  // 次の一手は、最善手を指した局面から続きを並べられるようにしておく
-  if (problem.type === "next_move") show(lines()[0], 1);
+  // 次の一手は、指した手(不正解なら最善手)の局面から続きを並べられるようにしておく
+  if (problem.type === "next_move") show(lines()[Math.max(0, (j.rank || 1) - 1)], 1);
   else render();
 }
 
@@ -142,10 +142,10 @@ function lines() {
     return list;
   }
   const list = problem.candidates.map((c, i) => ({
-    name: `${i ? "別の候補" : "正解"} ${c.pv_ja[0]}`, note: evalText(c), moves: c.pv, ja: c.pv_ja, move: c.move }));
+    name: `${i + 1}位 ${c.pv_ja[0]}`, note: evalText(c), moves: c.pv, ja: c.pv_ja, move: c.move }));
   const g = problem.played, same = list.find((l) => l.move === g.move);
-  if (same) same.name += "（あなたの手）";
-  else list.push({ name: `あなたの手 ${g.pv_ja[0]}`, note: evalText(g), moves: g.pv, ja: g.pv_ja });
+  if (same) same.name += "（実戦の手）";
+  else list.push({ name: `実戦の手 ${g.pv_ja[0]}`, note: evalText(g), moves: g.pv, ja: g.pv_ja });
   const real = problem.game;
   if (real?.moves.length) list.push({ name: "実際の棋譜", note: "対局の続き", moves: real.moves, ja: real.ja });
   return list;
@@ -156,22 +156,36 @@ const evalValue = ({ score }) => score.kind === "mate" ? (score.winning ? "勝�
 const percent = (w) => w === 0 || w === 1 ? `${w * 100}%` : `約${Math.round(w * 100)}%`;
 const evalText = (e) => e.score.kind === "mate" ? evalValue(e) : `${evalValue(e)}・勝率 ${percent(e.winrate)}`;
 
-// 最善手と実戦の手の比較。評価値はどれも、問題を解く側から見た値
+const cell = (tag, text, scope) => { const c = el(tag, { textContent: text }); if (scope) c.scope = scope; return c; };
+
+// 次の一手の、上位の候補と実戦の手の評価値
+function ranking() {
+  const g = problem.played, best = problem.candidates[0];
+  const rows = problem.candidates.map((c, i) => [`${i + 1}位${c.move === g.move ? "（実戦）" : ""}`, c]);
+  if (!problem.candidates.some((c) => c.move === g.move)) rows.push(["実戦の手", g]);
+  const table = el("table", {}, el("caption", { textContent: `評価値（上位${problem.candidates.length}手が正解）` }),
+    el("thead", {}, el("tr", {}, el("td"), ...["指し手", "評価値", "勝率"].map((t) => cell("th", t, "col")))),
+    el("tbody", {}, ...rows.map(([name, e]) => el("tr", {}, cell("th", name, "row"), cell("td", e.pv_ja[0]), cell("td", evalValue(e)), cell("td", percent(e.winrate))))));
+  const wins = (e) => e.score.kind === "mate" && e.score.winning, drop = Math.round((best.winrate - g.winrate) * 100);
+  const note = g.move === best.move ? "実戦でも最善手を指しています。"
+    : (wins(best) && !wins(g) ? "実戦では詰みを逃しました。" : "")
+    + (drop > 0 ? `実戦の手は、最善手より勝率が約${drop}ポイント低い手です。` : "実戦の手でも、勝率はほとんど変わりません。");
+  return [table, el("p", { textContent: note })];
+}
+
+// 詰みの問題での、詰みの初手と実戦の手の比較。評価値はどれも、問題を解く側から見た値
 function comparison() {
-  const mate = problem.type === "mate", g = problem.played;
-  const best = mate ? { ja: problem.answer_ja[0], value: `${problem.mate_ply}手で詰み`, winrate: 1 }
-    : { ja: problem.candidates[0].pv_ja[0], value: evalValue(problem.candidates[0]), ...problem.candidates[0] };
+  if (problem.type === "next_move") return ranking();
+  const g = problem.played, best = { ja: problem.answer_ja[0], value: `${problem.mate_ply}手で詰み`, winrate: 1 };
   const depth = (e) => e.depth ? `${e.depth}手` : "記録なし";
   const rows = [["指し手", best.ja, g?.pv_ja[0]], ["指した後の評価値", best.value, g && evalValue(g)],
-    ["勝率", percent(best.winrate), g && percent(g.winrate)], ["読みの深さ", mate ? "詰みまで" : depth(best), g && depth(g)]];
-  const cell = (tag, text, scope) => { const c = el(tag, { textContent: text }); if (scope) c.scope = scope; return c; };
+    ["勝率", percent(best.winrate), g && percent(g.winrate)], ["読みの深さ", "詰みまで", g && depth(g)]];
   const table = el("table", {}, el("caption", { textContent: "最善手と実戦の手" }),
-    el("thead", {}, el("tr", {}, el("td"), cell("th", "最善手", "col"), cell("th", mate && !problem.attacker_is_me ? "相手の手" : "あなたの手", "col"))),
+    el("thead", {}, el("tr", {}, el("td"), cell("th", "最善手", "col"), cell("th", !problem.attacker_is_me ? "相手の手" : "あなたの手", "col"))),
     el("tbody", {}, ...rows.map(([name, a, b]) => el("tr", {}, cell("th", name, "row"), cell("td", a), cell("td", b || "—")))));
   const drop = g ? Math.round((best.winrate - g.winrate) * 100) : 0;
-  const before = mate ? problem.before : problem.candidates[0];
-  const note = `指す前の局面の評価値は ${evalText(before)}。`
-    + (!g ? "実戦はこの局面で終わりました。" : g.move === (mate ? problem.answer[0] : problem.answer) ? "実戦でも最善手を指しています。"
+  const note = `指す前の局面の評価値は ${evalText(problem.before)}。`
+    + (!g ? "実戦はこの局面で終わりました。" : g.move === problem.answer[0] ? "実戦でも最善手を指しています。"
       : drop > 0 ? `実戦の手で勝率が約${drop}ポイント下がりました。` : "実戦の手でも勝ちは変わりません。");
   return [table, el("p", { textContent: note })];
 }
@@ -256,7 +270,7 @@ function renderPrompt() {
   }
   $("prompt").textContent = !problem ? (tab === "review" ? "今日復習する問題はありません。" : "問題がありません。")
     : phase === "wait" ? "相手が応じます…"
-    : problem.type === "next_move" ? `${who}番です。最善の一手を指してください。`
+    : problem.type === "next_move" ? `${who}番です。次の一手を指してください。`
     : step ? (free ? "用意した手順とは別の進行です。詰むまで続けてください。" : "続けて詰ませてください。") : `${who}番です。${problem.mate_ply}手で詰ませてください。`;
 }
 
@@ -269,8 +283,9 @@ function renderResult() {
     if (verdict.other) text = "用意した手順とは違いますが、詰みました。";
     else if (!verdict.ok && !verdict.gaveUp) text = "その手では詰みません。";
     if (problem.class === "real_mate") text += `実戦の局面なので、${problem.reasons.join("と")}があります。`;
-  } else if (!verdict.ok && !verdict.gaveUp) {
-    text = verdict.sameAsGame ? "実戦と同じ手です。" : verdict.candidate ? "候補には入る手ですが、最善手より勝率が下がります。" : "解析した候補手には入っていません。";
+  } else if (!verdict.gaveUp) {
+    text = verdict.rank === 1 ? "最善手です。" : verdict.rank ? `${verdict.rank}番目の手です。最善手は ${problem.candidates[0].pv_ja[0]} です。` : `上位${problem.candidates.length}手には入っていません。`;
+    if (verdict.sameAsGame) text += "実戦と同じ手です。";
   }
   if (!verdict.ok) text += "復習に入れました。";
   if (!saved) text += "このブラウザでは記録を保存できません。";

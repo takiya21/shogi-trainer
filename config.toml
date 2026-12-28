@@ -27,13 +27,11 @@ PvInterval = 0
 [analysis]
 scan_ms = 5000        # 第1段階: 全局面
 verify_ms = 30000     # 第2段階: 候補局面
-multipv = 3
-max_verify = 20       # 第2段階に回す最大局面数(勝率低下の大きい順)
+multipv = 3           # 調べる候補の数。どれも正解にする
+max_verify = 40       # 第2段階に回す最大局面数(勝率低下の大きい順)
 
 [next_move]
 min_winrate_drop = 0.15   # 自分の手で勝率がこれ以上下がった
-decided_cp = 2000         # 指す前の評価値の絶対値がこれ以上なら「大差」として除外
-min_gap = 0.10            # 最善手と次善手の勝率差
 min_best_winrate = 0.25   # 最善でも負けに近い局面は問題にしない
 
 [tsume]

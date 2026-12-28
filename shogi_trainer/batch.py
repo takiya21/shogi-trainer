@@ -62,14 +62,11 @@ def main():
     old = [f for f in sorted(out.glob("game-*.json")) if json.loads(f.read_text("utf-8"))["version"] < pipeline.VERSION]
     for i, f in enumerate(old, 1):
         r = json.loads(f.read_text("utf-8"))
-        n = len(r["problems"])
-        if n:
-            with Engine(ec["path"], ec.get("options")) as e:
-                pipeline.recheck(r, e, cfg, ec["winrate_scale"])
-                r.update(engine=e.name, model=ec.get("model"))
-        r["version"] = pipeline.VERSION
+        n, t0 = len(r["problems"]), time.monotonic()
+        with Engine(ec["path"], ec.get("options")) as e:
+            pipeline.reselect(r, e, cfg, ec["winrate_scale"])
         save(f, r)
-        say(f"深さを補う {i}/{len(old)}: 問題 {n} → {len(r['problems'])}")
+        say(f"選び直し {i}/{len(old)}: 問題 {n} → {len(r['problems'])} ({time.monotonic() - t0:.0f}秒)")
         site_data.main()
     for i, (f, g) in enumerate(todo, 1):
         with Engine(ec["path"], ec.get("options")) as e:

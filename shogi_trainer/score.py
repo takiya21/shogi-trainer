@@ -18,6 +18,10 @@ class Score:
             return Score("mate", int(n) if n else 0, not text.startswith("-"))
         raise ValueError(f"未知の評価値: {kind} {text}")
 
+    @staticmethod
+    def from_json(e):
+        return Score("cp", e["value"]) if e["kind"] == "cp" else Score("mate", e["ply"], e["winning"])
+
     def flipped(self):
         if self.kind == "cp":
             return Score("cp", -self.value)

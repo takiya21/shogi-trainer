@@ -28,9 +28,9 @@ test("公開中の全問題: 正解の手順も実戦の手順も合法手だけ
 
 test("次の一手の正誤", () => {
   const p = { answer: "5d5e", candidates: [{ move: "5d5e" }, { move: "1d1e" }], played: { move: "4b5b" } };
-  assert.equal(judgeNextMove(p, "5d5e").ok, true);
-  assert.deepEqual(judgeNextMove(p, "4b5b"), { ok: false, sameAsGame: true, candidate: null });
-  assert.equal(judgeNextMove(p, "1d1e").candidate.move, "1d1e");
+  assert.deepEqual(judgeNextMove(p, "5d5e"), { ok: true, rank: 1, sameAsGame: false });
+  assert.deepEqual(judgeNextMove(p, "1d1e"), { ok: true, rank: 2, sameAsGame: false });   // 上位の候補はどれも正解
+  assert.deepEqual(judgeNextMove(p, "4b5b"), { ok: false, rank: 0, sameAsGame: true });
 });
 
 test("3手詰: 途中・最終手の別の詰まし方・間違い", () => {

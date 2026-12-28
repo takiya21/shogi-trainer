@@ -6,9 +6,10 @@ import cshogi
 from cshogi import KI2, Board
 
 from . import kifu, next_move
+from .score import Score
 from .tsume import Solver
 
-VERSION = 2      # 2: 読みの深さと局面数を記録
+VERSION = 3      # 2: 読みの深さと局面数を記録 3: 大差・詰みの局面も出題し、上位の候補をすべて正解にする
 
 
 def ja(sfen, moves):
@@ -39,7 +40,6 @@ def scan(game, engine, ms, log=lambda s: None):
     out, boards = [], list(kifu.boards(game))
     for i, b in enumerate(boards):
         if not list(b.legal_moves):      # 詰み上がり: 手番側の負け
-            from .score import Score
             out.append({"score": Score("mate", 0, b.turn != game.my_side), "pv": [], "turn": b.turn})
             continue
         out.append(evaluate(game, b, i, engine, ms))
@@ -64,7 +64,7 @@ def verify(game, bs, i, kind, engine, cfg, scale):
         ms //= 2
         pl = engine.analyze(game.start_sfen, game.moves[:i + 1], ms).lines[0]
         ps, refute = pl.score.for_side(1 - b.turn, b.turn), pl.pv
-    ok, why, info = next_move.judge(r.lines, played, ps, nm, scale)
+    ok, why, info = next_move.judge(r.lines, ps, nm, scale)
     if not ok:
         return False, {"ply": i + 1, "reason": why, **info}
     sfen = b.sfen()
@@ -80,7 +80,8 @@ def verify(game, bs, i, kind, engine, cfg, scale):
         **info, "settled_depth": next_move.settled_depth(r.history)}
 
 
-def next_moves(game, evals, engine, cfg, scale, log=lambda s: None):
+def next_moves(game, evals, engine, cfg, scale, log=lambda s: None, done=None):
+    """done: 前に調べた {手数: (採用したか, 結果)}。あれば調べ直さずに使う。"""
     nm, an, bs = cfg["next_move"], cfg["analysis"], list(kifu.boards(game))
     mine, counts = [], {}
     for i in range(len(game.moves)):
@@ -93,8 +94,11 @@ def next_moves(game, evals, engine, cfg, scale, log=lambda s: None):
     mine.sort(reverse=True)
     problems, rejected = [], []
     for _, i, kind in sorted(mine[:an["max_verify"]], key=lambda x: x[1]):
-        log(f"  {i + 1}手目を詳しく解析")
-        ok, r = verify(game, bs, i, kind, engine, cfg, scale)
+        if done and i + 1 in done:
+            ok, r = done[i + 1]
+        else:
+            log(f"  {i + 1}手目を詳しく解析")
+            ok, r = verify(game, bs, i, kind, engine, cfg, scale)
         (problems if ok else rejected).append(r)
     return problems, {"my_moves": counts, "candidates": len(mine),
                       "not_verified": max(0, len(mine) - an["max_verify"]), "rejected": rejected}
@@ -154,20 +158,16 @@ def run(game, engine, cfg, engine_name, scale, log=lambda s: None, model=None):
         "problems": nexts + mates}
 
 
-def recheck(result, engine, cfg, scale, log=lambda s: None):
-    """深さを記録していなかった版の結果を、問題になった局面だけ調べ直して今の版にそろえる。"""
+def reselect(result, engine, cfg, scale, log=lambda s: None):
+    """前の基準で作った結果から、今の基準で次の一手を選び直す。全局面の解析と、調べ済みの局面はそのまま使う。"""
     g = result["game"]
     game = kifu.Game(g["start_sfen"], g["moves"], cshogi.BLACK if g["my_side"] == "sente" else cshogi.WHITE, None)
-    bs, problems = list(kifu.boards(game)), []
-    for p in result["problems"]:
-        i = p["ply"] - 1
-        if p["type"] == "next_move":
-            ok, r = verify(game, bs, i, p["category"], engine, cfg, scale)
-            (problems if ok else result["stats"]["rejected"]).append(r)
-            continue
-        for k in (i, i + 1):
-            if k < len(bs) and list(bs[k].legal_moves):
-                g["evals"][k] = eval_json(evaluate(game, bs[k], k, engine, result["settings"]["analysis"]["scan_ms"]), scale)
-        problems.append(p)
-    result.update(problems=problems, version=VERSION)
+    done = {p["ply"]: (True, p) for p in result["problems"] if p["type"] == "next_move"}
+    done |= {x["ply"]: (False, x) for x in result["stats"]["rejected"] if x["reason"] == next_move.LOST}
+    evals = [{"score": Score.from_json(e)} for e in g["evals"]]
+    nexts, stats = next_moves(game, evals, engine, cfg, scale, log, done)
+    mates = [p for p in result["problems"] if p["type"] == "mate"]
+    settings = {**result["settings"], "next_move": cfg["next_move"],
+                "analysis": {**cfg["analysis"], "scan_ms": result["settings"]["analysis"]["scan_ms"]}}
+    result.update(version=VERSION, problems=nexts + mates, settings=settings, stats={**result["stats"], **stats})
     return result
