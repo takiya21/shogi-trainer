@@ -1,5 +1,5 @@
 import { GOTE, HAND_ORDER, KANJI, SENTE, applyMove, legalMoves, parseSfen, sq, sqName } from "./shogi.js";
-import { judgeMate, judgeNextMove } from "./judge.js";
+import { MAX_DROP, isAnswer, judgeMate, judgeNextMove } from "./judge.js";
 import { pickRandom } from "./order.js";
 import { isDue, open } from "./review.js";
 
@@ -130,7 +130,7 @@ function finish(j) {
   line = null;
   justNow = true;
   // 次の一手は、指した手(不正解なら最善手)の局面から続きを並べられるようにしておく
-  if (problem.type === "next_move") show(lines()[Math.max(0, (j.rank || 1) - 1)], 1);
+  if (problem.type === "next_move") show(lines()[j.ok ? j.rank - 1 : 0], 1);
   else render();
 }
 
@@ -161,16 +161,16 @@ const cell = (tag, text, scope) => { const c = el(tag, { textContent: text }); i
 // 次の一手の、上位の候補と実戦の手の評価値
 function ranking() {
   const g = problem.played, best = problem.candidates[0];
-  const rows = problem.candidates.map((c, i) => [`${i + 1}位${c.move === g.move ? "（実戦）" : ""}`, c]);
-  if (!problem.candidates.some((c) => c.move === g.move)) rows.push(["実戦の手", g]);
-  const table = el("table", {}, el("caption", { textContent: `評価値（上位${problem.candidates.length}手が正解）` }),
+  const rows = problem.candidates.map((c, i) => [`${i + 1}位 ${isAnswer(problem, c) ? "○" : "×"}${c.move === g.move ? "（実戦）" : ""}`, c]);
+  if (!problem.candidates.some((c) => c.move === g.move)) rows.push(["実戦 ×", g]);
+  const table = el("table", {}, el("caption", { textContent: `評価値（○が正解）` }),
     el("thead", {}, el("tr", {}, el("td"), ...["指し手", "評価値", "勝率"].map((t) => cell("th", t, "col")))),
     el("tbody", {}, ...rows.map(([name, e]) => el("tr", {}, cell("th", name, "row"), cell("td", e.pv_ja[0]), cell("td", evalValue(e)), cell("td", percent(e.winrate))))));
   const wins = (e) => e.score.kind === "mate" && e.score.winning, drop = Math.round((best.winrate - g.winrate) * 100);
   const note = g.move === best.move ? "実戦でも最善手を指しています。"
     : (wins(best) && !wins(g) ? "実戦では詰みを逃しました。" : "")
     + (drop > 0 ? `実戦の手は、最善手より勝率が約${drop}ポイント低い手です。` : "実戦の手でも、勝率はほとんど変わりません。");
-  return [table, el("p", { textContent: note })];
+  return [table, el("p", { textContent: `${note}最善手との勝率の差が${MAX_DROP * 100}ポイント未満の手を正解にしています。` })];
 }
 
 // 詰みの問題での、詰みの初手と実戦の手の比較。評価値はどれも、問題を解く側から見た値
@@ -284,7 +284,9 @@ function renderResult() {
     else if (!verdict.ok && !verdict.gaveUp) text = "その手では詰みません。";
     if (problem.class === "real_mate") text += `実戦の局面なので、${problem.reasons.join("と")}があります。`;
   } else if (!verdict.gaveUp) {
-    text = verdict.rank === 1 ? "最善手です。" : verdict.rank ? `${verdict.rank}番目の手です。最善手は ${problem.candidates[0].pv_ja[0]} です。` : `上位${problem.candidates.length}手には入っていません。`;
+    const best = problem.candidates[0];
+    text = verdict.rank === 1 ? "最善手です。" : verdict.ok ? `${verdict.rank}番目の手です。最善手は ${best.pv_ja[0]} です。`
+      : verdict.rank ? `${verdict.rank}番目の手ですが、最善手より勝率が約${Math.round((best.winrate - problem.candidates[verdict.rank - 1].winrate) * 100)}ポイント低い手です。` : `上位${problem.candidates.length}手には入っていません。`;
     if (verdict.sameAsGame) text += "実戦と同じ手です。";
   }
   if (!verdict.ok) text += "復習に入れました。";

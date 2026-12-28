@@ -27,9 +27,10 @@ test("公開中の全問題: 正解の手順も実戦の手順も合法手だけ
 });
 
 test("次の一手の正誤", () => {
-  const p = { answer: "5d5e", candidates: [{ move: "5d5e" }, { move: "1d1e" }], played: { move: "4b5b" } };
+  const p = { answer: "5d5e", candidates: [{ move: "5d5e", winrate: 0.6 }, { move: "1d1e", winrate: 0.451 }, { move: "9d9e", winrate: 0.45 }], played: { move: "4b5b" } };
   assert.deepEqual(judgeNextMove(p, "5d5e"), { ok: true, rank: 1, sameAsGame: false });
-  assert.deepEqual(judgeNextMove(p, "1d1e"), { ok: true, rank: 2, sameAsGame: false });   // 上位の候補はどれも正解
+  assert.deepEqual(judgeNextMove(p, "1d1e"), { ok: true, rank: 2, sameAsGame: false });
+  assert.deepEqual(judgeNextMove(p, "9d9e"), { ok: false, rank: 3, sameAsGame: false });  // 勝率がちょうど15ポイント低い
   assert.deepEqual(judgeNextMove(p, "4b5b"), { ok: false, rank: 0, sameAsGame: true });
 });
 

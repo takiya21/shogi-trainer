@@ -27,7 +27,7 @@ PvInterval = 0
 [analysis]
 scan_ms = 5000        # 第1段階: 全局面
 verify_ms = 30000     # 第2段階: 候補局面
-multipv = 3           # 調べる候補の数。どれも正解にする
+multipv = 3           # 調べる候補の数
 max_verify = 40       # 第2段階に回す最大局面数(勝率低下の大きい順)
 
 [next_move]

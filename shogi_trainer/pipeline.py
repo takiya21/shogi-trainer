@@ -9,7 +9,7 @@ from . import kifu, next_move
 from .score import Score
 from .tsume import Solver
 
-VERSION = 3      # 2: 読みの深さと局面数を記録 3: 大差・詰みの局面も出題し、上位の候補をすべて正解にする
+VERSION = 3      # 2: 読みの深さと局面数を記録 3: 大差・詰みの局面も出題し、次善手との差では外さない
 
 
 def ja(sfen, moves):
