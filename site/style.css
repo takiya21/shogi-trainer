@@ -89,6 +89,7 @@ main { max-width: 1040px; margin: auto; padding: 12px 16px 40px;
 .step { margin: 10px 0 6px; }
 .step button { flex: 1; padding: 6px 4px; }
 #lines p { margin: 8px 0; }
+a { color: var(--accent); }
 .moves { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 10px; }
 .moves button { padding: 2px 7px; min-height: 36px; border-color: transparent; background: none; }
 .moves button[aria-current=step] { background: var(--accent); color: var(--on-accent); }

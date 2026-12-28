@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>将棋研究</title>
+<meta name="theme-color" content="#22305a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 26 8 30 30H2L6 8z' fill='%23e3bd7c' stroke='%23704a1c'/></svg>">
+<link rel="stylesheet" href="../site/style.css">
+<link rel="stylesheet" href="study.css">
+</head>
+<body>
+<header>
+  <h1>将棋研究</h1>
+  <div class="tools">
+    <button id="open" type="button">棋譜を開く</button>
+    <button id="reset" type="button">初期局面</button>
+    <button id="flip" type="button">盤を反転</button>
+  </div>
+</header>
+<main>
+  <section id="play" aria-label="盤">
+    <div id="meter" role="img"><span></span><b></b></div>
+    <div id="table"></div>
+    <div id="promote" role="group" aria-label="成るか選ぶ" hidden></div>
+    <div class="nav">
+      <button id="first" type="button" aria-label="最初の局面">|◀</button>
+      <button id="prev" type="button" aria-label="1手戻る">◀</button>
+      <output id="where"></output>
+      <button id="next" type="button" aria-label="1手進む">▶</button>
+      <button id="last" type="button" aria-label="最後の局面">▶|</button>
+    </div>
+    <input id="seek" type="range" min="0" aria-label="手数を選ぶ">
+  </section>
+  <aside>
+    <div class="status"><p id="status" role="status"></p><button id="toggle" type="button">止める</button></div>
+    <div id="lines"></div>
+    <button id="back" type="button" hidden>本譜に戻る</button>
+    <p id="note"></p>
+    <p><a id="link">問題サイトから、この研究サイトを開けるようにする</a></p>
+  </aside>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <h2 id="dialog-title">棋譜を開く</h2>
+  <label for="text">棋譜を貼り付ける（KIF・KI2・CSA）</label>
+  <textarea id="text" rows="4"></textarea>
+  <p id="problem" role="alert"></p>
+  <div class="row"><button id="read" type="button" class="primary">貼り付けた棋譜を開く</button><button id="close" type="button">閉じる</button></div>
+  <h3>保存してある棋譜</h3>
+  <ul id="games"></ul>
+</dialog>
+<script type="module" src="study.js"></script>
+</body>
+</html>

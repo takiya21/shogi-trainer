@@ -2,6 +2,7 @@ import { GOTE, HAND_ORDER, KANJI, SENTE, applyMove, legalMoves, parseSfen, sq, s
 import { MAX_DROP, isAnswer, judgeMate, judgeNextMove } from "./judge.js";
 import { pickRandom } from "./order.js";
 import { isDue, open } from "./review.js";
+import { remember, studyUrl } from "./study-link.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -18,6 +19,9 @@ const TABS = {
   mate: ["詰み", (p) => p.type === "mate"],
   review: ["復習", (p) => isDue(store.get(p.id), Date.now())],
 };
+
+const study = remember(location, { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
+if (location.hash.startsWith("#study=")) history.replaceState(null, "", location.pathname);
 
 let problems = [], tab = "all", problem = null, shown = [];
 let pos, side, picked, last, step, free, phase; // phase: ask(解答中) / wait(玉方の応手) / done(解説)
@@ -321,6 +325,8 @@ function renderLines() {
     kids.push(moves);
   } else kids.push(el("p", { textContent: "手順を選ぶと、盤面で並べられます。" }));
   kids.push(group);
+  if (study) kids.push(el("p", {}, el("a", { textContent: "この局面を研究サイトで調べる", target: "_blank", rel: "noopener",
+    href: studyUrl(study, problem.sfen, line ? line.moves.slice(0, at) : []) })));
   box.replaceChildren(...kids);
 }
 

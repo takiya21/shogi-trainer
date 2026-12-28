@@ -1,0 +1,210 @@
+import { GOTE, HAND_ORDER, KANJI, SENTE, legalMoves, parseSfen, sq, sqName } from "../site/shogi.js";
+import { START, branchedAt, go, lastMoveJa, open, play, position, toMain, view } from "./line.js";
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const KEY = "shogi-study";
+
+let line = open(START, []), side = SENTE, picked = null, running = true;
+let stream = null, info = null, message = "", model = "";
+let pos = position(line);
+
+// --- 解析。画面を見ている間だけつなぐ。つなぎを切ると、PCのエンジンも止まる ---
+function disconnect() { stream?.close(); stream = null; }
+
+function analyze() {
+  disconnect();
+  info = null;
+  message = "";
+  if (!running || document.hidden) return renderInfo();
+  message = "PCにつないでいます…";
+  const s = stream = new EventSource(`../api/analyze?${new URLSearchParams({ sfen: line.sfen, moves: line.moves.slice(0, line.at).join(" ") })}`);
+  const stop = (text) => { s.close(); stream = null; running = false; message = text; };
+  s.onmessage = (e) => {
+    if (s !== stream) return;
+    const m = JSON.parse(e.data);
+    if (m.lines?.length) info = m;
+    message = m.state === "starting" ? "エンジンを起動しています…" : "";
+    if (m.state === "mated") stop("詰みの局面です。");
+    if (m.state === "done") stop("読み終わりました。");
+    if (m.state === "taken") stop("別の画面で解析を始めたので、ここでは止めました。");
+    if (m.state === "error") stop(m.message);
+    renderInfo();
+  };
+  s.onerror = () => { if (s === stream) { stop("PCにつながりません。PCの電源と、研究サイトが動いているかを確かめてください。"); renderInfo(); } };
+  renderInfo();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) disconnect();
+  else if (running) analyze();
+});
+
+// --- 局面を動かす ---
+function move(next, restart = false) {
+  const moved = restart || next.at !== line.at || next.moves !== line.moves;
+  line = next;
+  pos = position(line);
+  picked = null;
+  $("promote").hidden = true;
+  try { localStorage.setItem(KEY, JSON.stringify({ line, side })); } catch { /* 覚えられなくても使える */ }
+  render();
+  if (moved) { running = true; schedule(); }
+}
+// つまみを動かしている間など、続けて動いたときは最後の局面だけを解析する
+let timer = 0;
+function schedule() { disconnect(); info = null; message = ""; renderInfo(); clearTimeout(timer); timer = setTimeout(analyze, 150); }
+
+function load(g, at) {
+  side = g.side === "w" ? GOTE : SENTE;
+  move(open(g.sfen, g.moves, at ?? 0), true);
+}
+
+async function tap(i) {
+  const to = sqName(i);
+  if (picked) {
+    const from = picked.length === 1 ? `${picked}*` : picked;
+    const options = legalMoves(pos).filter((m) => m.startsWith(from) && m.slice(2, 4) === to);
+    const m = options.length > 1 ? await askPromotion(options) : options[0];
+    if (m) return move(play(line, [m]));
+    if (options.length) return;
+  }
+  picked = pos.board[i]?.side === pos.turn && picked !== to ? to : null;
+  render();
+}
+
+function askPromotion(options) {
+  const box = $("promote"), before = line;
+  return new Promise((resolve) => {
+    const choose = (m) => { box.hidden = true; resolve(before === line ? m : null); };
+    box.replaceChildren(
+      el("button", { className: "primary", textContent: "成る", onclick: () => choose(options.find((m) => m.endsWith("+"))) }),
+      el("button", { textContent: "成らない", onclick: () => choose(options.find((m) => !m.endsWith("+"))) }),
+      el("button", { textContent: "取消", onclick: () => { choose(null); picked = null; render(); } }));
+    box.hidden = false;
+    box.firstChild.focus();
+  });
+}
+
+// --- 表示 ---
+const piece = (p) => el("span", { className: `piece${p.kind[0] === "+" ? " prom" : ""}${p.side === side ? "" : " enemy"}`,
+  textContent: p.kind === "K" && p.side === GOTE ? "王" : KANJI[p.kind] });
+const pick = (k) => { picked = picked === k ? null : k; render(); };
+
+function hand(owner, place) {
+  const row = el("div", { className: `hand ${place}` }, el("span", { className: "who", textContent: owner === SENTE ? "▲先手" : "△後手" }));
+  const kinds = HAND_ORDER.filter((k) => pos.hands[owner][k]);
+  if (!kinds.length) row.append("持駒なし");
+  for (const k of kinds) {
+    const n = pos.hands[owner][k], mine = owner === pos.turn;
+    const b = el("button", { className: mine && picked === k ? "pick" : "", disabled: !mine, onclick: () => pick(k) }, piece({ kind: k, side: owner }));
+    b.setAttribute("aria-label", `持駒 ${KANJI[k]} ${n}枚`);
+    row.append(b);
+    if (n > 1) row.append(el("span", { className: "n", textContent: n }));
+  }
+  return row;
+}
+
+function render() {
+  const order = [...Array(81).keys()];
+  if (side === GOTE) order.reverse();
+  const from = picked?.length === 1 ? `${picked}*` : picked;
+  const targets = new Set(picked ? legalMoves(pos).filter((m) => m.startsWith(from)).map((m) => sq(m.slice(2, 4))) : []);
+  const last = line.at ? sq(line.moves[line.at - 1].slice(2, 4)) : null;
+  const board = el("div", { id: "board" }, ...order.map((i) => {
+    const p = pos.board[i], cls = ["sq", i === last && "last", picked === sqName(i) && "pick", targets.has(i) && "to", targets.has(i) && p && "full"];
+    const b = el("button", { className: cls.filter(Boolean).join(" "), onclick: () => tap(i) }, ...(p ? [piece(p)] : []));
+    b.dataset.sq = sqName(i);
+    b.setAttribute("aria-label", `${9 - (i % 9)}${"一二三四五六七八九"[Math.floor(i / 9)]} ${p ? (p.side === SENTE ? "先手の" : "後手の") + KANJI[p.kind] : "空き"}`);
+    return b;
+  }));
+  const files = [..."９８７６５４３２１"], ranks = [..."一二三四五六七八九"];
+  if (side === GOTE) { files.reverse(); ranks.reverse(); }
+  const labels = (c, xs) => { const d = el("div", { className: c }, ...xs.map((x) => el("span", { textContent: x }))); d.setAttribute("aria-hidden", "true"); return d; };
+  $("table").replaceChildren(hand(1 - side, "top"), labels("files", files), el("div", { className: "mid" }, board, labels("ranks", ranks)), hand(side, "bottom"));
+
+  $("where").replaceChildren(`${line.at}手目`, el("br"), lastMoveJa(line));
+  $("first").disabled = $("prev").disabled = line.at === 0;
+  $("next").disabled = $("last").disabled = line.at === line.moves.length;
+  Object.assign($("seek"), { max: line.moves.length, value: line.at, disabled: !line.moves.length });
+  const b = branchedAt(line);
+  $("back").hidden = b === null || !line.main.length;
+  $("back").textContent = `本譜に戻る（${b}手目）`;
+  renderInfo();
+}
+
+const count = (n) => n >= 1e8 ? `${(n / 1e8).toFixed(1)}億` : `${Math.round(n / 1e4).toLocaleString("ja-JP")}万`;
+
+function renderInfo() {
+  const who = side === SENTE ? "先手" : "後手", top = info && view(info.lines[0], side);
+  $("meter").firstElementChild.style.width = `${top ? top.winrate * 100 : 50}%`;
+  $("meter").lastElementChild.textContent = top ? `${who} ${top.text}　勝率 ${Math.round(top.winrate * 100)}%` : `${who} —`;
+  $("meter").setAttribute("aria-label", $("meter").lastElementChild.textContent);
+  const depth = info ? `深さ ${info.lines[0].depth}　${count(info.nodes)}局面　${Math.round(info.ms / 1000)}秒` : "";
+  $("status").textContent = [depth, message || (running ? (info ? "" : "読んでいます…") : info ? "" : "解析を止めています。")].filter(Boolean).join("　");
+  $("toggle").textContent = running ? "止める" : "解析する";
+  $("note").textContent = `評価値と勝率は、手前の${who}から見た値です。${model ? `評価関数は${model}。` : ""}`;
+  const box = $("lines"), scrolls = [...box.querySelectorAll(".pv")].map((x) => x.scrollLeft);
+  const focus = box.contains(document.activeElement) ? [...box.querySelectorAll("button")].indexOf(document.activeElement) : -1;
+  box.replaceChildren(...(info?.lines || []).map((l) => {
+    const v = view(l, side);
+    return el("div", { className: "line" },
+      el("div", { className: "value" }, v.text, el("small", { textContent: `${Math.round(v.winrate * 100)}%` })),
+      el("div", { className: "pv" }, ...l.pv_ja.map((ja, i) => el("button", { textContent: ja, onclick: () => move(play(line, l.pv.slice(0, i + 1))) }))));
+  }));
+  box.querySelectorAll(".pv").forEach((x, i) => { x.scrollLeft = scrolls[i] || 0; });
+  if (focus >= 0) box.querySelectorAll("button")[focus]?.focus({ preventScroll: true });
+}
+
+// --- 操作 ---
+$("first").onclick = () => move(go(line, 0));
+$("prev").onclick = () => move(go(line, line.at - 1));
+$("next").onclick = () => move(go(line, line.at + 1));
+$("last").onclick = () => move(go(line, line.moves.length));
+$("seek").oninput = (e) => move(go(line, Number(e.target.value)));
+$("back").onclick = () => move(toMain(line));
+$("flip").onclick = () => { side = 1 - side; move(line); };
+$("reset").onclick = () => load({ sfen: START, moves: [], side: "b" });
+$("toggle").onclick = () => { running = !running; if (running) analyze(); else { const keep = info; disconnect(); info = keep; message = ""; renderInfo(); } };
+document.addEventListener("keydown", (e) => {
+  if ($("dialog").open || e.target.matches("input, textarea")) return;
+  if (e.key === "ArrowLeft") move(go(line, line.at - 1));
+  if (e.key === "ArrowRight") move(go(line, line.at + 1));
+});
+
+const api = async (path, options) => {
+  const r = await fetch(`../api/${path}`, options), j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+};
+const attempt = (f) => async () => { $("problem").textContent = ""; try { await f(); } catch (e) { $("problem").textContent = e instanceof TypeError ? "PCにつながりません。" : e.message; } };
+$("open").onclick = attempt(async () => {
+  $("dialog").showModal();
+  const { games } = await api("games");
+  $("games").replaceChildren(...games.map((g) => el("li", {}, el("button", { onclick: attempt(async () => { load(await api(`game?id=${g.id}`)); $("dialog").close(); }) },
+    el("span", { textContent: g.date }), el("span", { textContent: `${g.side === "b" ? "先手" : "後手"}　${g.plies}手　${{ win: "勝ち", loss: "負け" }[g.result] || "引き分け"}` })))));
+});
+$("read").onclick = attempt(async () => {
+  load(await api("parse", { method: "POST", body: $("text").value }));
+  $("text").value = "";
+  $("dialog").close();
+});
+$("close").onclick = () => $("dialog").close();
+
+// --- 始まり。リンクで渡された局面、なければ前回の続き ---
+const q = new URLSearchParams(location.search);
+try {
+  if (q.get("sfen")) {
+    const g = { sfen: q.get("sfen"), moves: (q.get("moves") || "").split(" ").filter(Boolean), side: parseSfen(q.get("sfen")).turn === SENTE ? "b" : "w" };
+    history.replaceState(null, "", location.pathname);
+    load(g);
+  } else {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s) { side = s.side; line = s.line; if (JSON.stringify(line.moves) === JSON.stringify(line.main)) line.moves = line.main; }
+    move(line, true);
+  }
+} catch (e) {
+  console.error(e);
+  load({ sfen: START, moves: [], side: "b" });
+}
+$("link").href = `https://takiya21.github.io/shogi-trainer/#study=${encodeURIComponent(location.origin)}`;
+api("games").then((g) => { model = g.model || ""; renderInfo(); }, () => {});

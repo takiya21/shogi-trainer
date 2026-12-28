@@ -33,6 +33,19 @@ python3 -m http.server 18473 --bind 127.0.0.1 -d site              # http://loca
 - 解答の記録はブラウザの中(localStorage)だけに残る。間違えるとすぐ復習に入り、正解すると1日・3日・7日後に再出題
 - サイトのテスト: `npm test`
 
+## スマホで研究する
+
+PCのエンジンで読み続け、スマホのブラウザに評価値と読み筋を出す。
+
+```bash
+.venv/bin/python -m shogi_trainer.study      # http://localhost:18480/
+```
+
+- 待ち受けはこのPCの中だけ。スマホからは、両方にTailscaleを入れ、PCのPowerShellで `tailscale serve --bg 18480` を実行して、表示された `https://….ts.net` を開く。自分のTailscaleに入っている機器だけがつながる
+- 画面を開いている間だけ読む。閉じるか別の画面で開くと止まり、1局面は10分で読み終える
+- 研究サイトの一番下のリンクを開いたブラウザでは、問題サイトの解説に「この局面を研究サイトで調べる」が出る
+- エンジンは `config.toml` の `engine.use` で変える。`batch` の解析と同時に使うと、どちらも遅くなる
+
 ## 決めごと
 
 - `game.evals`、`played`、`candidates` の評価値はすべて**自分から見た値**。`evals[i]` は i 手指した後の局面

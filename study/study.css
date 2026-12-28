@@ -1,0 +1,42 @@
+/* 盤と駒は問題サイトの style.css をそのまま使う。ここは研究用の部品だけ */
+header { align-items: center; padding-bottom: 8px; }
+h1 { padding: 0; }
+.tools { display: flex; gap: 6px; margin-left: auto; }
+.tools button { background: none; border-color: currentColor; padding: 4px 10px; min-height: 40px; font-size: .88rem; }
+.tools button:focus-visible { outline-color: var(--on-edge); }
+main { padding-top: 8px; }
+
+#meter { position: relative; height: 26px; width: calc(var(--cell) * 9 + 2px); --cell: calc((min(100vw - 32px, 540px) - 22px) / 9);
+  background: var(--mat); margin-bottom: 6px; overflow: hidden; }
+#meter span { position: absolute; inset: 0 auto 0 0; background: var(--accent); width: 50%; transition: width .25s; }
+#meter b { position: absolute; inset: 0; display: grid; place-items: center; font-size: .88rem; font-variant-numeric: tabular-nums; color: var(--on-accent); }
+#meter b::before { content: ""; position: absolute; width: 13.5em; height: 100%; background: var(--accent); z-index: -1; }
+#meter b { z-index: 1; }
+
+.nav { display: grid; grid-template-columns: 1fr 1.6fr 2.2fr 1.6fr 1fr; gap: 6px; align-items: center; margin-top: 8px; }
+.nav button { padding: 0; min-height: 48px; font-size: 1.1rem; }
+.nav output { text-align: center; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+#seek { width: 100%; height: 36px; margin: 4px 0 0; accent-color: var(--accent); }
+
+.status { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.status p { margin: 0; font-size: .9rem; color: var(--sub); font-variant-numeric: tabular-nums; }
+.line { border-top: 1px solid var(--line); padding: 6px 0; display: grid; grid-template-columns: 5.6em minmax(0, 1fr); align-items: center; }
+.line .value { font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.line .value small { display: block; font-weight: 400; color: var(--sub); }
+.line .pv { display: flex; overflow-x: auto; scrollbar-width: none; gap: 2px; overscroll-behavior-x: contain; }
+.line .pv button { flex: none; border-color: transparent; background: none; padding: 4px 8px; white-space: nowrap; }
+.line .pv button:first-child { background: var(--mat); border-color: var(--line); font-weight: 600; }
+#lines { min-height: 168px; }
+#back { margin-top: 8px; }
+#note { color: var(--sub); font-size: .85rem; }
+
+dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 2px solid var(--edge); background: var(--tatami); color: var(--fg); padding: 16px; }
+dialog::backdrop { background: #0009; }
+dialog h2 { margin: 0 0 8px; font-size: 1.2rem; }
+dialog h3 { margin: 12px 0 4px; font-size: 1rem; }
+dialog textarea { width: 100%; font: 16px/1.5 system-ui, sans-serif; background: var(--mat); color: inherit; border: 1px solid var(--line); }
+#problem { color: var(--bad); margin: 4px 0; }
+#games { list-style: none; margin: 0; padding: 0; }
+#games button { width: 100%; display: flex; justify-content: space-between; gap: 12px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; font-variant-numeric: tabular-nums; }
+@media (max-width: 800px) { main { gap: 6px; } .tools { gap: 4px; } .tools button { padding: 4px 7px; font-size: .82rem; } }
+@media (prefers-reduced-motion: reduce) { #meter span { transition: none; } }
