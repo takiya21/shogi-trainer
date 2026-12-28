@@ -1,4 +1,5 @@
 import { GOTE, HAND_ORDER, KANJI, SENTE, legalMoves, parseSfen, sq, sqName } from "../site/shogi.js";
+import { draw } from "./graph.js";
 import { START, branchedAt, go, lastMoveJa, open, play, position, toMain, view } from "./line.js";
 
 const $ = (id) => document.getElementById(id);
@@ -8,6 +9,7 @@ const KEY = "shogi-study";
 let line = open(START, []), side = SENTE, picked = null, running = true;
 let stream = null, info = null, message = "", model = "";
 let pos = position(line);
+let evals = [], scanning = false, plyAt = null;   // evals: 本譜の各局面の評価値(先手から見た値) / plyAt: グラフの横位置→手数
 
 // --- 解析。画面を見ている間だけつなぐ。つなぎを切ると、PCのエンジンも止まる ---
 function disconnect() { stream?.close(); stream = null; }
@@ -16,14 +18,20 @@ function analyze() {
   disconnect();
   info = null;
   message = "";
-  if (!running || document.hidden) return renderInfo();
+  if (!(running || scanning) || document.hidden) return renderInfo();
   message = "PCにつないでいます…";
-  const s = stream = new EventSource(`../api/analyze?${new URLSearchParams({ sfen: line.sfen, moves: line.moves.slice(0, line.at).join(" ") })}`);
-  const stop = (text) => { s.close(); stream = null; running = false; message = text; };
+  const s = stream = new EventSource(scanning
+    ? `../api/scan?${new URLSearchParams({ sfen: line.sfen, moves: line.main.join(" "), from: evals.indexOf(null) })}`
+    : `../api/analyze?${new URLSearchParams({ sfen: line.sfen, moves: line.moves.slice(0, line.at).join(" ") })}`);
+  const stop = (text) => { s.close(); stream = null; running = scanning = false; message = text; };
   s.onmessage = (e) => {
     if (s !== stream) return;
     const m = JSON.parse(e.data);
     if (m.lines?.length) info = m;
+    if (m.state === "scan") evals[m.ply] = { score: m.score, winrate: m.winrate };
+    // 時間をかけて読んだ局面は、グラフの値もその結果に置き換える
+    if (m.lines?.length && m.ms >= 3000 && onMain()) evals[line.at] = { score: m.lines[0].score, winrate: m.lines[0].winrate };
+    if (scanning && m.state === "done") { scanning = false; running = true; save(); return analyze(); }
     message = m.state === "starting" ? "エンジンを起動しています…" : "";
     if (m.state === "mated") stop("詰みの局面です。");
     if (m.state === "done") stop("読み終わりました。");
@@ -36,8 +44,11 @@ function analyze() {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) disconnect();
-  else if (running) analyze();
+  else if (running || scanning) analyze();
 });
+
+const onMain = () => line.moves === line.main || line.at <= branchedAt(line);
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ line, side, evals })); } catch { /* 覚えられなくても使える */ } }
 
 // --- 局面を動かす ---
 function move(next, restart = false) {
@@ -46,9 +57,9 @@ function move(next, restart = false) {
   pos = position(line);
   picked = null;
   $("promote").hidden = true;
-  try { localStorage.setItem(KEY, JSON.stringify({ line, side })); } catch { /* 覚えられなくても使える */ }
+  save();
   render();
-  if (moved) { running = true; schedule(); }
+  if (moved && !scanning) { running = true; schedule(); }
 }
 // つまみを動かしている間など、続けて動いたときは最後の局面だけを解析する
 let timer = 0;
@@ -56,6 +67,8 @@ function schedule() { disconnect(); info = null; message = ""; renderInfo(); cle
 
 function load(g, at) {
   side = g.side === "w" ? GOTE : SENTE;
+  scanning = false;
+  evals = g.evals || Array(g.moves.length + 1).fill(null);
   move(open(g.sfen, g.moves, at ?? 0), true);
 }
 
@@ -132,16 +145,29 @@ function render() {
   renderInfo();
 }
 
+function renderGraph() {
+  $("graph").hidden = !line.main.length;
+  if ($("graph").hidden) return;
+  const left = evals.filter((e) => !e).length;
+  $("graph-title").textContent = `評価値グラフ（${side === SENTE ? "先手" : "後手"}から見た値）`;
+  plyAt = draw($("plot"), { evals, first: parseSfen(line.sfen).turn, side, at: onMain() ? line.at : branchedAt(line), onMain: onMain() });
+  $("scan").hidden = !left && !scanning;
+  $("scan").textContent = scanning ? `止める（残り${left}局面）` : `全局面を調べてグラフを作る（約${Math.ceil(left * 0.55)}秒）`;
+}
+
 const count = (n) => n >= 1e8 ? `${(n / 1e8).toFixed(1)}億` : `${Math.round(n / 1e4).toLocaleString("ja-JP")}万`;
 
 function renderInfo() {
-  const who = side === SENTE ? "先手" : "後手", top = info && view(info.lines[0], side);
+  renderGraph();
+  const known = info?.lines[0] || (onMain() && evals[line.at]) || null;     // 読み始める前は、グラフの値を出しておく
+  const who = side === SENTE ? "先手" : "後手", top = known && view(known, side);
   $("meter").firstElementChild.style.width = `${top ? top.winrate * 100 : 50}%`;
   $("meter").lastElementChild.textContent = top ? `${who} ${top.text}　勝率 ${Math.round(top.winrate * 100)}%` : `${who} —`;
   $("meter").setAttribute("aria-label", $("meter").lastElementChild.textContent);
   const depth = info ? `深さ ${info.lines[0].depth}　${count(info.nodes)}局面　${Math.round(info.ms / 1000)}秒` : "";
-  $("status").textContent = [depth, message || (running ? (info ? "" : "読んでいます…") : info ? "" : "解析を止めています。")].filter(Boolean).join("　");
+  $("status").textContent = [depth, scanning ? "グラフを作っています…" : message || (running ? (info ? "" : "読んでいます…") : info ? "" : "解析を止めています。")].filter(Boolean).join("　");
   $("toggle").textContent = running ? "止める" : "解析する";
+  $("toggle").disabled = scanning;
   $("note").textContent = `評価値と勝率は、手前の${who}から見た値です。${model ? `評価関数は${model}。` : ""}`;
   const box = $("lines"), scrolls = [...box.querySelectorAll(".pv")].map((x) => x.scrollLeft);
   const focus = box.contains(document.activeElement) ? [...box.querySelectorAll("button")].indexOf(document.activeElement) : -1;
@@ -161,6 +187,13 @@ $("prev").onclick = () => move(go(line, line.at - 1));
 $("next").onclick = () => move(go(line, line.at + 1));
 $("last").onclick = () => move(go(line, line.moves.length));
 $("seek").oninput = (e) => move(go(line, Number(e.target.value)));
+$("scan").onclick = () => { scanning = !scanning; running = !scanning; analyze(); };
+let dragging = false;
+const seekTo = (e) => { const n = plyAt(e.clientX - $("plot").getBoundingClientRect().left); if (!onMain() || n !== line.at) move({ ...line, moves: line.main, at: n }); };
+$("plot").onpointerdown = (e) => { dragging = true; $("plot").setPointerCapture(e.pointerId); seekTo(e); };
+$("plot").onpointermove = (e) => { if (dragging) seekTo(e); };
+$("plot").onpointerup = $("plot").onpointercancel = () => { dragging = false; };
+window.addEventListener("resize", renderGraph);
 $("back").onclick = () => move(toMain(line));
 $("flip").onclick = () => { side = 1 - side; move(line); };
 $("reset").onclick = () => load({ sfen: START, moves: [], side: "b" });
@@ -199,7 +232,7 @@ try {
     load(g);
   } else {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s) { side = s.side; line = s.line; if (JSON.stringify(line.moves) === JSON.stringify(line.main)) line.moves = line.main; }
+    if (s) { side = s.side; line = s.line; evals = s.evals || Array(line.main.length + 1).fill(null); if (JSON.stringify(line.moves) === JSON.stringify(line.main)) line.moves = line.main; }
     move(line, true);
   }
 } catch (e) {

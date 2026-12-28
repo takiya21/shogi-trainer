@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { START, branchedAt, go, lastMoveJa, open, play, position, toMain, view } from "../../study/line.js";
+import { drops, height, segments } from "../../study/graph.js";
 import { remember, studyBase, studyUrl } from "../../site/study-link.js";
 
 test("本譜から枝分かれして、本譜に戻れる", () => {
@@ -36,4 +37,12 @@ test("研究サイトのアドレスは、自分のPCのものだけを覚える
   assert.equal(remember({ hash: "#study=https%3A%2F%2Fpc.tail12.ts.net" }, storage), "https://pc.tail12.ts.net");
   assert.equal(remember({ hash: "#study=https://evil.example" }, storage), "https://pc.tail12.ts.net");
   assert.equal(new URL(studyUrl("https://a.ts.net", "x b - 1", ["7g7f", "8h2b+"])).searchParams.get("moves"), "7g7f 8h2b+");
+});
+
+test("評価値グラフ: 手前の側から見た高さと、大きく損ねた手", () => {
+  const cp = (value, winrate) => ({ score: { kind: "cp", value }, winrate }), mate = { score: { kind: "mate", ply: 3, winning: false }, winrate: 0 };
+  assert.deepEqual([height(cp(500), 0), height(cp(500), 1), height(cp(-9000), 0), height(mate, 0), height(mate, 1)], [500, -500, -3000, -3000, 3000]);
+  const evals = [cp(0, 0.5), cp(-400, 0.34), cp(0, 0.5), cp(-60, 0.48), null, cp(0, 0.5)];     // 1手目は先手の、2手目は後手の悪手
+  assert.deepEqual([drops(evals, 0, 0), drops(evals, 0, 1), drops(evals, 1, 1)], [[1], [2], []]);
+  assert.deepEqual(segments(evals), [[0, 1, 2, 3], [5]]);
 });

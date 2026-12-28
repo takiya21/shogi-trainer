@@ -7,9 +7,9 @@ from http.server import ThreadingHTTPServer
 import cshogi
 import pytest
 
-from shogi_trainer import study
+from shogi_trainer import batch, kifu, study
 from shogi_trainer.score import Score
-from shogi_trainer.usi import Line
+from shogi_trainer.usi import Line, Result
 
 START = cshogi.STARTING_SFEN
 
@@ -28,6 +28,9 @@ class FakeEngine:
             self.pv = "3c3d" if len(s.split(" moves ")) > 1 else "7g7f"
         if s == "go infinite":
             self.q.put(f"info depth 9 multipv 1 score cp 200 nodes 1000 pv {self.pv}")
+
+    def analyze(self, sfen, moves, ms):
+        return Result("", [Line(Score("cp", 100 + len(moves)), ["x"], 9)])
 
     def _until(self, prefix, timeout):
         assert self.sent[-1] == "stop"
@@ -63,6 +66,23 @@ def test_mate_is_seen_from_sente():
     b.push_usi("7g7f")
     (l,) = study.report({1: Line(Score("mate", 5, True), ["3c3d"], 9)}, b, 600)
     assert l["score"] == {"kind": "mate", "ply": 5, "winning": False} and l["winrate"] == 0
+
+
+def test_scan_fills_the_graph_from_sente_side(analyzer):
+    q = analyzer.watch(START, ["7g7f", "3c3d"], 1)
+    got = []
+    while (m := q.get(timeout=5))["state"] != "done":
+        got.append(m)
+    assert [(m["ply"], m["score"]["value"]) for m in got if m["state"] == "scan"] == [(1, -101), (2, 102)]
+
+
+@pytest.mark.parametrize("side,want", [(cshogi.BLACK, [50, -300]), (cshogi.WHITE, [-50, 300])])
+def test_saved_evals_are_seen_from_sente(tmp_path, side, want):
+    g = kifu.Game(START, ["7g7f"], side, None)
+    assert study.saved_evals(g, tmp_path, 600) is None
+    evals = [{"kind": "cp", "value": v, "winrate": .5} for v in (50, -300)]      # 自分から見た値
+    batch.save(tmp_path / batch.out_name(g), {"game": {"evals": evals}})
+    assert [e["score"]["value"] for e in study.saved_evals(g, tmp_path, 600)] == want
 
 
 def test_new_position_takes_over_and_leaving_stops(analyzer):

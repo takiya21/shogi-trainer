@@ -19,10 +19,12 @@ from cshogi import Board
 
 from . import batch, config, kifu
 from .pipeline import ja
+from .score import Score
 from .usi import Engine, parse_info
 
 PV_MAX = 15
 MULTIPV = 3
+SCAN_MS = 500             # グラフを作るときの1局面の時間
 SEND_EVERY = 0.25         # 画面へ送る間隔(秒)
 MOVE_RE = re.compile(r"(?:[1-9][a-i][1-9][a-i]\+?|[PLNSGBR]\*[1-9][a-i])")
 SFEN_RE = re.compile(r"[1-9+PLNSGBRKplnsgbrk/]{17,120} [bw] (?:-|[0-9PLNSGBRplnsgbr]{1,40})(?: \d{1,4})?")
@@ -54,6 +56,19 @@ def read_position(sfen, moves):
     return sfen, b
 
 
+def point(score, scale):
+    return {"score": score.to_json(), "winrate": round(score.winrate(scale), 4)}
+
+
+def saved_evals(game, out, scale):
+    """解析済みの棋譜なら、全局面の評価値を先手から見た値で返す。なければ None。"""
+    f = out / batch.out_name(game)
+    if not f.exists():
+        return None
+    evals = json.loads(f.read_text("utf-8"))["game"]["evals"]     # 保存してあるのは自分から見た値
+    return [point(Score.from_json(e).for_side(game.my_side, cshogi.BLACK), scale) for e in evals]
+
+
 def report(best, board, scale):
     """エンジンの候補を画面用に直す。評価値と勝率は、いつも先手から見た値にそろえる。"""
     out, seen, sfen = [], set(), board.sfen()
@@ -64,7 +79,7 @@ def report(best, board, scale):
         seen.add(l.pv[0])
         s = l.score.for_side(board.turn, cshogi.BLACK)
         names = ja(sfen, l.pv[:PV_MAX])
-        out.append({"score": s.to_json(), "winrate": round(s.winrate(scale), 4), "depth": l.depth,
+        out.append({**point(s, scale), "depth": l.depth,
                     "pv": l.pv[:len(names)], "pv_ja": names})
     return out
 
@@ -78,10 +93,13 @@ class Analyzer:
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
-    def watch(self, sfen, moves):
-        """局面の解析を始め、結果が届くキューを返す。前の局面は止まる。"""
+    def watch(self, sfen, moves, scan_from=None):
+        """局面の解析を始め、結果が届くキューを返す。前の局面は止まる。
+
+        scan_from を渡すと、その手数から最後まで、1局面ずつ短く調べる(グラフ用)。
+        """
         sfen, board = read_position(sfen, moves)
-        job = (sfen, moves, board, queue.Queue())
+        job = (sfen, moves, board, queue.Queue(), scan_from)
         with self.cond:
             if self.want:
                 self.want[3].put({"state": "taken"})     # 別の画面・局面に切り替わった
@@ -112,7 +130,7 @@ class Analyzer:
                     return self._drop_engine()
                 last = self.want
             try:
-                self._search(last)
+                self._search(last) if last[4] is None else self._scan(last)
             except Exception as e:                       # エンジンが落ちても、次の局面で起動し直す
                 print(f"解析が止まりました: {e!r}", flush=True)
                 self._drop_engine()
@@ -123,17 +141,36 @@ class Analyzer:
             self.engine.close()
             self.engine = None
 
-    def _search(self, job):
-        sfen, moves, board, out = job
-        if not list(board.legal_moves):
-            return out.put({"state": "mated", "lines": []})
+    def _start(self, out):
         if not self.engine:
             out.put({"state": "starting"})
             self.engine = self.make_engine()
-            self.engine.send(f"setoption name MultiPV value {MULTIPV}")
-            if self.want is not job:
-                return
-        e = self.engine
+        return self.engine
+
+    def _scan(self, job):
+        sfen, moves, _, out, first = job
+        e, b = self._start(out), Board(sfen)
+        for i in range(len(moves) + 1):
+            if i >= first:
+                if self.want is not job:
+                    return
+                if list(b.legal_moves):
+                    s = e.analyze(sfen, moves[:i], SCAN_MS).lines[0].score
+                else:
+                    s = Score("mate", 0, False)        # 詰まされている
+                out.put({"state": "scan", "ply": i, **point(s.for_side(b.turn, cshogi.BLACK), self.scale)})
+            if i < len(moves):
+                b.push_usi(moves[i])
+        out.put({"state": "done"})
+
+    def _search(self, job):
+        sfen, moves, board, out, _ = job
+        if not list(board.legal_moves):
+            return out.put({"state": "mated", "lines": []})
+        e = self._start(out)
+        if self.want is not job:
+            return
+        e.send(f"setoption name MultiPV value {MULTIPV}")
         e.send(f"position sfen {sfen}" + (" moves " + " ".join(moves) if moves else ""))
         e.send("go infinite")
         best, t0, sent, fresh, running = {}, time.monotonic(), 0, False, True
@@ -181,8 +218,8 @@ def parse_text(text):
 class Games:
     """保存してある棋譜の一覧。対局者名とファイル名は返さない。"""
 
-    def __init__(self, folder, names):
-        self.folder, self.names, self.cache = Path(folder), names, {}
+    def __init__(self, folder, names, evals=lambda g: None):
+        self.folder, self.names, self.evals, self.cache = Path(folder), names, evals, {}
 
     def load(self):
         out = {}
@@ -199,22 +236,26 @@ class Games:
                         "date": f"{d[1]}/{d[2]}/{d[3]}" + (f" {d[4]}:{d[5]}" if d[4] else "") if d else "日時なし", "plies": len(g.moves),
                         "side": "b" if g.my_side == cshogi.BLACK else "w",
                         "result": None if g.winner is None else "win" if g.winner == g.my_side else "loss",
-                        "sfen": g.start_sfen, "moves": g.moves}
+                        "sfen": g.start_sfen, "moves": g.moves, "game": g}
                 except ValueError:
                     self.cache[key] = None
             if self.cache[key]:
                 out[self.cache[key]["id"]] = self.cache[key]
         return out
 
+    def get(self, id):
+        g = self.load().get(id)
+        return g and {**{k: v for k, v in g.items() if k != "game"}, "evals": self.evals(g["game"])}
+
     def list(self):
-        rows = [{k: v for k, v in g.items() if k not in ("sfen", "moves")} for g in self.load().values()]
+        rows = [{k: v for k, v in g.items() if k not in ("sfen", "moves", "game")} for g in self.load().values()]
         return sorted(rows, key=lambda r: r["date"], reverse=True)
 
 
 # フォルダの形をそのまま見せるので、画面からは ../site/ の盤の部品を読める
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 FILES = {f"/{f}": TYPES[Path(f).suffix] for f in (
-    "study/index.html", "study/study.js", "study/line.js", "study/study.css",
+    "study/index.html", "study/study.js", "study/line.js", "study/graph.js", "study/study.css",
     "site/shogi.js", "site/style.css", "site/font/yuji-syuku-subset.woff2")}
 
 
@@ -265,10 +306,12 @@ def make_handler(analyzer, games, model):
             if url.path == "/api/games":
                 return self.reply(200, {"games": games.list(), "model": model})
             if url.path == "/api/game":
-                g = games.load().get(arg("id"))
+                g = games.get(arg("id"))
                 return self.reply(200, g) if g else self.reply(404, {"error": "棋譜がありません"})
             if url.path == "/api/analyze":
                 return self.stream(arg("sfen"), arg("moves").split())
+            if url.path == "/api/scan":
+                return self.stream(arg("sfen"), arg("moves").split(), int(arg("from")) if arg("from").isdecimal() else 0)
             self.reply(404, {"error": "ありません"})
 
         def do_POST(self):
@@ -281,9 +324,9 @@ def make_handler(analyzer, games, model):
             except Exception as e:
                 self.reply(400, {"error": str(e) if isinstance(e, ValueError) else "棋譜を読めません"})
 
-        def stream(self, sfen, moves):
+        def stream(self, sfen, moves, scan_from=None):
             try:
-                q = analyzer.watch(sfen, moves)
+                q = analyzer.watch(sfen, moves, scan_from)
             except ValueError as e:
                 return self.reply(400, {"error": str(e)})
             self.close_connection = True
@@ -318,7 +361,7 @@ def main():
     cfg = config.load()
     _, ec = config.engine_config(cfg)
     analyzer = Analyzer(lambda: Engine(ec["path"], ec.get("options")), ec["winrate_scale"])
-    handler = make_handler(analyzer, Games(a.kifu, cfg["player"]["names"]), ec.get("model"))
+    handler = make_handler(analyzer, Games(a.kifu, cfg["player"]["names"], lambda g: saved_evals(g, config.ROOT / "out", ec["winrate_scale"])), ec.get("model"))
     try:
         server = ThreadingHTTPServer(("127.0.0.1", a.port), handler)
     except OSError:

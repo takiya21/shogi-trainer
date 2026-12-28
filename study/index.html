@@ -31,6 +31,11 @@
       <button id="last" type="button" aria-label="最後の局面">▶|</button>
     </div>
     <input id="seek" type="range" min="0" aria-label="手数を選ぶ">
+    <figure id="graph" hidden>
+      <figcaption><span id="graph-title"></span><span id="graph-key"><i aria-hidden="true"></i>勝率を15ポイント以上下げた手</span></figcaption>
+      <div id="plot"></div>
+      <button id="scan" type="button"></button>
+    </figure>
   </section>
   <aside>
     <div class="status"><p id="status" role="status"></p><button id="toggle" type="button">止める</button></div>
